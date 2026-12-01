@@ -38,7 +38,7 @@ export function setup() {
     if (search) {
         const label = document.createElement('span');
         label.className = 'm3-search-label';
-        label.textContent = 'Search anime and manga';
+        label.textContent = 'Search anime, manga and people';
         search.appendChild(label);
         search.classList.add('m3-searchbar');
         cleanups.push(() => { label.remove(); search.classList.remove('m3-searchbar'); });

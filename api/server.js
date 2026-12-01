@@ -426,8 +426,7 @@ function rateLimitStats(now = Date.now()) {
 }
 
 // userId: act as that user (needs their stored token); null: anonymous read
-async function anilist(query, variables, userId = null) {
-    const token = userId ? storedToken(userId) : null;
+async function anilist(query, variables, userId = null, token = userId ? storedToken(userId) : null) {
     if (userId && !token) throw new SyncError('no-token');
     if (Date.now() < anilistPausedUntil) throw new SyncError('unreachable');
     const now = Date.now();
@@ -465,19 +464,20 @@ async function anilist(query, variables, userId = null) {
 }
 
 // ===== Whom a viewer follows (for "/api/calendar/shared" and "/api/friends/live") =====
-// Read anonymously from AniList, from the server's own budget, kept FOLLOWING_KEEP_MS per viewer:
+// Read with the viewer's own login (without one, AniList leaves out whom an account with follow requests follows,
+// and such accounts in anyone's list), from the server's own budget, kept FOLLOWING_KEEP_MS per viewer:
 // Map(id -> { name, avatar })
 const FOLLOWING_KEEP_MS = 15 * 60 * 1000;
 const followingCache = new Map(); // viewerId -> { at, users }
 const FOLLOWING_QUERY = `query ($userId: Int!, $page: Int) {
     Page(page: $page, perPage: 50) { pageInfo { hasNextPage } following(userId: $userId) { id name avatar { medium } } }
 }`;
-async function followingOf(viewerId) {
+async function followingOf(viewerId, token) {
     const hit = followingCache.get(viewerId);
     if (hit && Date.now() - hit.at < FOLLOWING_KEEP_MS) return hit.users;
     const users = new Map();
     for (let page = 1; page <= 4; page++) {
-        const body = await anilist(FOLLOWING_QUERY, { userId: viewerId, page });
+        const body = await anilist(FOLLOWING_QUERY, { userId: viewerId, page }, null, token);
         const p = body?.data?.Page;
         for (const u of p?.following || []) users.set(u.id, { name: str(u.name, 40), avatar: str(u.avatar?.medium, 300) });
         if (!p?.pageInfo?.hasNextPage) break;
@@ -541,17 +541,19 @@ async function handleDnaTry(req, res) {
     if (overLimit('dna-try', clientIp(req), 8, 60000)) return json(res, 429, { error: 'slow-down' });
     if (!left) return json(res, 429, { error: 'used', again });
     if (!dnaOpen(now)) return json(res, 503, { error: 'busy' });
-    let answer;
+    let answer, hidden;
     try {
         answer = await anilist(DNA_QUERY, { name });
+        hidden = (answer.errors || []).some(e => /private/i.test(e.message || ''));
+        // AniList says "User not found" for a list only approved followers can see, as for a name nobody has
+        if (!answer.data?.MediaListCollection && !hidden) {
+            hidden = !!(await anilist('query ($name: String) { User(name: $name) { id } }', { name })).data?.User;
+        }
     } catch (e) {
         return json(res, 503, { error: 'busy', code: e.code });
     }
     const list = answer.data?.MediaListCollection;
-    if (!list) {
-        const text = (answer.errors || []).map(e => e.message || '').join(' ');
-        return json(res, 404, { error: /private/i.test(text) ? 'private' : 'not-found' });
-    }
+    if (!list) return json(res, 404, { error: hidden ? 'private' : 'not-found' });
     const all = dnaTries(Date.now());
     all[hash] = [...(all[hash] || []), Date.now()];
     writeJson(DNA_TRY_FILE, all, { mode: 0o600, pretty: false });
@@ -1150,8 +1152,7 @@ function forgetKnownViewers(userId) {
 
 let verifyStatus = 0; // the last answer's HTTP status, for the rate-limit log
 async function verifyViewer(req) {
-    const auth = String(req.headers['authorization'] || '');
-    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+    const token = bearerToken(req);
     if (!token) return { status: 'missing' };
     // AniList tokens are JWTs; anything else is refused here, so no odd header can make the
     // lookup itself fail and pass for "AniList unreachable"
@@ -1851,7 +1852,7 @@ async function handle(req, res) {
             .filter(n => Number.isInteger(n) && n > 0).slice(0, 200);
         // Only for accounts the viewer follows: anyone else's choice is none of their business
         let follows;
-        try { follows = await followingOf(auth.viewer.id); } catch { return json(res, 503, { error: 'AniList isn’t answering right now' }); }
+        try { follows = await followingOf(auth.viewer.id, bearerToken(req)); } catch { return json(res, 503, { error: 'AniList isn’t answering right now' }); }
         const all = readJson(USER_STATE_FILE);
         return json(res, 200, { ids: ids.filter(id => follows.has(id) && all[String(id)]?.calshare === true) });
     }
@@ -1862,7 +1863,7 @@ async function handle(req, res) {
         const auth = await verifyViewer(req);
         if (auth.status !== 'ok') return refuseAuth(res, auth);
         let follows;
-        try { follows = await followingOf(auth.viewer.id); } catch { return json(res, 503, { error: 'AniList isn’t answering right now' }); }
+        try { follows = await followingOf(auth.viewer.id, bearerToken(req)); } catch { return json(res, 503, { error: 'AniList isn’t answering right now' }); }
         const all = readJson(USER_STATE_FILE);
         const live = [];
         for (const [id, who] of follows) {

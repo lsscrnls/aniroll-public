@@ -32,6 +32,7 @@ export async function render({ params, content }) {
 
     const favourites = user.favourites;
     const own = currentUser?.name === user.name;
+    const locked = !own && api.followersOnly(user);
 
     content.innerHTML = `<div class="page-enter">
         <div class="profile-header">
@@ -63,13 +64,17 @@ export async function render({ params, content }) {
 
         <div style="display:flex;gap:var(--space-sm);margin-bottom:var(--space-xl);flex-wrap:wrap">
             ${!own && token && currentUser ? followButton(user) : ''}
-            <a href="#/list/${esc(user.name)}" class="glass-btn glass-btn-secondary">View List</a>
+            ${locked ? '' : `<a href="#/list/${esc(user.name)}" class="glass-btn glass-btn-secondary">View List</a>`}
             <a href="${esc(user.siteUrl || `https://anilist.co/user/${user.name}`)}" target="_blank" rel="noopener" class="glass-btn glass-btn-secondary">AniList Profile</a>
         </div>
 
         <div id="dna"></div>
 
-        ${!animeStats?.count && !mangaStats?.count ? `<div class="empty-state">
+        ${locked ? `<div class="empty-state">
+            <div class="empty-state-icon">${emptyIcon('lock')}</div>
+            <div class="empty-state-text">Only approved followers can see this list</div>
+            <div class="empty-state-sub" id="profile-locked">${lockedHint(user, api.followState(user))}</div>
+        </div>` : !animeStats?.count && !mangaStats?.count ? `<div class="empty-state">
             <div class="empty-state-text">${own ? 'Your list is empty' : `${esc(user.name)}'s list is empty`}</div>
             <div class="empty-state-sub">${own ? 'Stats, favourite genres and studios show up here once you add shows.' : 'Stats show up here once there is something on it.'}</div>
             ${own ? '<a href="#/roll" class="glass-btn glass-btn-primary" style="margin-top:var(--space-md)">Roll something</a>' : ''}
@@ -107,19 +112,24 @@ export async function render({ params, content }) {
     const follow = content.querySelector('#profile-follow');
     follow?.addEventListener('click', async () => {
         follow.disabled = true;
-        const was = follow.dataset.following === '1';
-        setFollow(follow, !was);
+        const was = follow.dataset.state;
+        setFollow(follow, user, was !== 'none' ? 'none' : user.privacy === 'FOLLOWER_REQUESTS' ? 'requested' : 'following');
         try {
-            const now = await api.toggleFollow(user.id, token, was);
-            setFollow(follow, now);
-            toast(now ? `Following ${user.name}` : `Unfollowed ${user.name}`);
+            const now = await api.changeFollow(user, was, token);
+            setFollow(follow, user, now);
+            const hint = content.querySelector('#profile-locked');
+            if (hint) hint.textContent = lockedHint(user, now);
+            toast(now === 'following' ? `Following ${user.name}` : now === 'requested' ? `Asked to follow ${user.name}`
+                : was === 'requested' ? 'Follow request withdrawn' : `Unfollowed ${user.name}`);
         } catch (e) {
-            setFollow(follow, was);
+            setFollow(follow, user, was);
             toast(e.message, 'error');
         } finally {
             follow.disabled = false;
         }
     });
+
+    if (locked) return; // everything below is read from the list
 
     // Where this person and everyone else disagree most, from the list (usually read already)
     const lists = api.getMediaList(user.id, 'ANIME', token);
@@ -175,17 +185,30 @@ async function noteDna(dna) {
     return { before: kept?.type && kept.type !== dna.type.name ? kept.type : null, months: next.months };
 }
 
-function followButton(user) {
-    return `<button type="button" id="profile-follow" class="glass-btn ${user.isFollowing ? 'glass-btn-secondary' : 'glass-btn-primary'}"
-        data-following="${user.isFollowing ? 1 : 0}" data-follower="${user.isFollower ? 1 : 0}" aria-pressed="${!!user.isFollowing}">${user.isFollowing ? 'Following' : user.isFollower ? 'Follow back' : 'Follow'}</button>`;
+function followLabel(user, state) {
+    if (state !== 'none') return state === 'following' ? 'Following' : 'Requested';
+    return user.privacy === 'FOLLOWER_REQUESTS' ? 'Request to follow' : user.isFollower ? 'Follow back' : 'Follow';
 }
 
-function setFollow(btn, on) {
-    btn.dataset.following = on ? '1' : '0';
-    btn.setAttribute('aria-pressed', String(on));
-    btn.classList.toggle('glass-btn-primary', !on);
-    btn.classList.toggle('glass-btn-secondary', on);
-    btn.textContent = on ? 'Following' : btn.dataset.follower === '1' ? 'Follow back' : 'Follow';
+function followButton(user) {
+    const state = api.followState(user);
+    return `<button type="button" id="profile-follow" class="glass-btn ${state === 'none' ? 'glass-btn-primary' : 'glass-btn-secondary'}"
+        data-state="${state}" aria-pressed="${state !== 'none'}">${followLabel(user, state)}</button>`;
+}
+
+function setFollow(btn, user, state) {
+    btn.dataset.state = state;
+    btn.setAttribute('aria-pressed', String(state !== 'none'));
+    btn.classList.toggle('glass-btn-primary', state === 'none');
+    btn.classList.toggle('glass-btn-secondary', state !== 'none');
+    btn.textContent = followLabel(user, state);
+}
+
+function lockedHint(user, state) {
+    if (!isLoggedIn()) return 'Log in with AniList to ask to follow them.';
+    return state === 'following' ? 'You follow them now: open this page again to see it.'
+        : state === 'requested' ? 'You asked to follow them. Their list shows up here once they accept.'
+        : 'Ask to follow them, and their list shows up here once they accept.';
 }
 
 function renderDna(dna, own, before) {

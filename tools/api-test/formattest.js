@@ -6,7 +6,7 @@ const { esc } = loadFunctions('js/store.js', ['ESC_MAP', 'esc']);
 // Spoilers are parsed in js/spoiler.js (an import of social.js), so they come along from there
 const { parseSpoilers } = loadFunctions('js/spoiler.js', ['MAX_DEPTH', 'LABEL', 'parseSpoilers', 'build']);
 const f = loadFunctions('js/pages/social.js',
-    ['MEDIA_URL', 'HEADING', 'RULE', 'BULLET', 'NUMBERED', 'QUOTE', 'mediaLinkAttrs', 'formatInline',
+    ['MEDIA_URL', 'HEADING', 'RULE', 'BULLET', 'NUMBERED', 'QUOTE', 'mediaLinkAttrs', 'readableUrl', 'formatInline',
         'formatActivityText', 'renderSpoilerNodes', 'renderSpoiler', 'formatCentered', 'splitBlocks', 'formatActivityLines'], { esc, parseSpoilers });
 const render = f.formatActivityText;
 

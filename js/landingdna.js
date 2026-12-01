@@ -11,7 +11,7 @@ const when = (t) => new Date(t).toLocaleString('en', { weekday: 'long', hour: 'n
 
 const MESSAGES = {
     'not-found': 'There’s no AniList account with that name.',
-    private: 'That list is private on AniList. Log in to see your own DNA.',
+    private: 'That list is private or only open to followers on AniList. Log in to see your own DNA.',
     'slow-down': 'Too many tries in a row. Wait a minute and try again.',
     busy: 'Trying it is paused while AniList is busy. Try again in a few minutes, or log in.',
     name: 'AniList names are 2 to 20 letters, digits, - or _.',

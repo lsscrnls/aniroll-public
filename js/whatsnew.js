@@ -8,7 +8,7 @@ import { prefersReducedMotion } from './animations.js';
 import { accountState, saveAccountState } from './accountstate.js';
 
 // The version people see; scripts/release.sh counts it up (caches are busted by scripts/fingerprint.js)
-export const RELEASE = '2.0.0.20';
+export const RELEASE = '2.0.0.22';
 const SEEN_KEY = 'aniroll_seen_changes';
 // Set when a new browser was marked up to date by itself: the account's own answer replaces it
 const AUTO_KEY = 'aniroll_seen_auto';
@@ -21,6 +21,18 @@ const AUTO_KEY = 'aniroll_seen_auto';
 // its offset) stays hidden until then: what is live already can be announced at a set time. A later release of the
 // day counts (its id) only once one of its items shows.
 const CHANGES = [
+    {
+        id: '2026-12-01',
+        title: 'Follow requests and finding people',
+        items: [
+            'AniList accounts can now approve who follows them. On such a profile AniRoll says <strong>Request to follow</strong>, shows <strong>Requested</strong> while you wait, and lets you withdraw it.',
+            'Requests to you show up in your notifications, with <strong>Accept</strong> and <strong>Decline</strong>, and under <strong>Social → Friends → Requests</strong>, next to the ones you sent.',
+            'The search finds <strong>people</strong> too: type the start of an AniList name and open the profile.',
+            'Lists that only approved followers can see say so instead of looking empty, also when you try someone\'s Anime DNA on the start page.',
+            'Live now and shared calendars also work for accounts that approve their followers.',
+            'Links in posts show Japanese titles as they are written.',
+        ],
+    },
     {
         id: '2026-11-26.2',
         title: 'Come along stays come along',

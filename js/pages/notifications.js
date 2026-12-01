@@ -1,5 +1,5 @@
 import * as api from '../api.js';
-import { esc, titlePref, emptyIcon, loginState, SKELETON } from '../store.js';
+import { esc, titlePref, emptyIcon, loginState, SKELETON, toast } from '../store.js';
 import { getToken, isLoggedIn } from '../auth.js';
 
 export async function render({ content }) {
@@ -45,6 +45,19 @@ export async function render({ content }) {
 
     document.getElementById('load-more-notif')?.addEventListener('click', () => loadNotifs(page + 1, true));
 
+    async function answerRequest(btn) {
+        const actions = btn.parentNode;
+        const accept = btn.dataset.followAnswer === 'accept';
+        for (const b of actions.children) b.disabled = true;
+        try {
+            await api.answerFollowRequest(Number(btn.dataset.user), accept, token);
+            actions.outerHTML = `<div class="notif-time">${accept ? 'Accepted' : 'Declined'}</div>`;
+        } catch (err) {
+            for (const b of actions.children) b.disabled = false;
+            toast(err.message, 'error');
+        }
+    }
+
     // A post's thread under its notification: the replies, and the way to the whole post on AniList
     const list = document.getElementById('notif-list');
     const openThread = async (item) => {
@@ -66,6 +79,8 @@ export async function render({ content }) {
         }
     };
     list?.addEventListener('click', (ev) => {
+        const answer = ev.target.closest('[data-follow-answer]');
+        if (answer) { ev.stopPropagation(); answerRequest(answer); return; }
         const item = ev.target.closest('.notif-activity');
         if (!item || ev.target.closest('a, button, .notif-thread')) return;
         openThread(item);
@@ -80,6 +95,11 @@ export async function render({ content }) {
     loadNotifs();
 }
 
+export const followAnswer = (user) => `<div class="follow-answer">
+    <button class="glass-btn glass-btn-primary" data-follow-answer="accept" data-user="${user.id}" aria-label="Accept ${esc(user.name)}'s follow request">Accept</button>
+    <button class="glass-btn glass-btn-secondary" data-follow-answer="decline" data-user="${user.id}" aria-label="Decline ${esc(user.name)}'s follow request">Decline</button>
+</div>`;
+
 function renderNotification(n) {
     if (!n) return '';
 
@@ -93,14 +113,20 @@ function renderNotification(n) {
         </div>`;
     }
 
-    if (n.type === 'FOLLOWING') {
+    const ABOUT_FOLLOWING = {
+        FOLLOWING: 'started following you',
+        FOLLOW_REQUEST: 'wants to follow you',
+        FOLLOW_REQUEST_ACCEPTED: 'accepted your follow request',
+    };
+    if (ABOUT_FOLLOWING[n.type]) {
         return `<div class="notif-item" data-go="/user/${esc(n.user?.name)}" role="link" tabindex="0">
             <div class="notif-icon">
                 <img src="${n.user?.avatar?.medium || ''}" alt="" style="width:100%;height:100%;border-radius:var(--radius-full);object-fit:cover">
             </div>
             <div>
-                <div class="notif-text"><strong>${esc(n.user?.name)}</strong> started following you</div>
+                <div class="notif-text"><strong>${esc(n.user?.name)}</strong> ${ABOUT_FOLLOWING[n.type]}</div>
                 <div class="notif-time">${api.timeAgo(n.createdAt)}</div>
+                ${n.type === 'FOLLOW_REQUEST' && n.pending && n.user ? followAnswer(n.user) : ''}
             </div>
         </div>`;
     }

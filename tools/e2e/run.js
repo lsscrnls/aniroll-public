@@ -580,6 +580,119 @@ function staticServer() {
     await go('#/profile');
     check('profile: no Follow button on your own profile', !(await page.$('#profile-follow')));
 
+    // Accounts that approve their followers: ask, withdraw, and no list until then
+    let asked = false;
+    const approves = route => {
+        const body = route.request().postDataJSON();
+        const answer = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+        if (/ToggleFollow|CancelFollowRequest/.test(body.query)) {
+            mutations.push(body.query.match(/ToggleFollow|CancelFollowRequest/)[0]);
+            asked = /ToggleFollow/.test(body.query);
+            return answer({ data: { ToggleFollow: { id: 1, isFollowing: false, isFollowRequested: asked }, CancelFollowRequest: { id: 1 } } });
+        }
+        if (/isFollowRequested privacy/.test(body.query)) {
+            const data = respond(body);
+            Object.assign(data.data.User, { privacy: 'FOLLOWER_REQUESTS', isFollowing: false, isFollowRequested: asked });
+            return answer(data);
+        }
+        return route.fallback();
+    };
+    await page.route('https://graphql.anilist.co/**', approves);
+    await go('#/user/careful');
+    const followText = () => page.$eval('#profile-follow', b => b.textContent.trim()).catch(() => null);
+    const lockedAt = { label: await followText(), note: !!(await page.$('#profile-locked')), list: !!(await page.$('a[href="#/list/careful"]')) };
+    const beforeAsk = mutations.length;
+    await page.click('#profile-follow').catch(() => {});
+    await settle(600);
+    const afterAsk = await followText();
+    await page.click('#profile-follow').catch(() => {});
+    await settle(600);
+    const afterWithdraw = await followText();
+    check('profile: an account that approves followers is asked, the request can be withdrawn, its list stays closed',
+        lockedAt.label === 'Request to follow' && lockedAt.note && !lockedAt.list && afterAsk === 'Requested' && afterWithdraw === 'Request to follow'
+        && mutations.slice(beforeAsk).join() === 'ToggleFollow,CancelFollowRequest', { lockedAt, afterAsk, afterWithdraw, sent: mutations.slice(beforeAsk) });
+    await page.unroute('https://graphql.anilist.co/**', approves);
+
+    // A follow kept while offline: shown as asked, taken back by the next press, and not toggled off when already so
+    const queuedFollow = await page.evaluate(async () => {
+        const api = await import(document.querySelector('script[type="module"]').src.replace('app.js', 'api.js'));
+        const token = 'e2e-token', who = { id: 777, privacy: 'FOLLOWER_REQUESTS' };
+        const queue = () => JSON.parse(localStorage.getItem('aniroll_pending_saves') || '[]');
+        const real = window.fetch;
+        const sent = [];
+        localStorage.removeItem('aniroll_req_times');
+        localStorage.removeItem('aniroll_pending_saves');
+        window.fetch = () => Promise.reject(new TypeError('offline'));
+        try {
+            const first = await api.changeFollow(who, 'none', token);
+            const kept = queue().length;
+            const second = await api.changeFollow(who, first, token);
+            const dropped = queue().length;
+            await api.changeFollow(who, 'none', token);
+            window.fetch = async (url, init) => {
+                sent.push(JSON.parse(init.body).query);
+                return new Response(JSON.stringify({ data: { User: { isFollowing: false, isFollowRequested: true } } }));
+            };
+            await api.flushPendingSaves(token);
+            return { first, kept, second, dropped, left: queue().length, asked: sent.some(q => /isFollowRequested/.test(q)), toggled: sent.some(q => /ToggleFollow/.test(q)) };
+        } finally {
+            window.fetch = real;
+            localStorage.removeItem('aniroll_pending_saves');
+        }
+    });
+    check('follow requests: one kept offline reads as asked, is taken back by a second press, and never turns an existing one off',
+        queuedFollow.first === 'requested' && queuedFollow.kept === 1 && queuedFollow.second === 'none' && queuedFollow.dropped === 0
+        && queuedFollow.left === 0 && queuedFollow.asked && !queuedFollow.toggled, queuedFollow);
+
+    // The notifications: a request can be answered right there, one that was answered has no buttons
+    const requestNotes = route => {
+        const body = route.request().postDataJSON();
+        if (!/FollowRequestNotification/.test(body.query)) return route.fallback();
+        const user = name => ({ id: name.length, name, avatar: { medium: '' } });
+        const createdAt = Math.floor(Date.now() / 1000) - 60;
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { Page: { pageInfo: { hasNextPage: false }, notifications: [
+            { id: 1, type: 'FOLLOW_REQUEST', pending: true, user: user('asker'), createdAt },
+            { id: 2, type: 'FOLLOW_REQUEST', pending: false, user: user('answered'), createdAt },
+            { id: 3, type: 'FOLLOW_REQUEST_ACCEPTED', user: user('kind'), createdAt }] } } }) });
+    };
+    await page.route('https://graphql.anilist.co/**', requestNotes);
+    await go('#/notifications');
+    const notes = await page.$$eval('#notif-list .notif-text', els => els.map(e => e.textContent.trim()));
+    const answerable = await page.$$eval('#notif-list [data-follow-answer="accept"]', els => els.length);
+    const beforeAnswer = mutations.length;
+    await page.click('#notif-list [data-follow-answer="accept"]').catch(() => {});
+    await settle(600);
+    const answered = { hash: await page.evaluate(() => location.hash), sent: mutations.slice(beforeAnswer), buttons: (await page.$$('#notif-list [data-follow-answer]')).length };
+    check('notifications: a follow request can be accepted there, without opening the profile',
+        notes.join('|') === 'asker wants to follow you|answered wants to follow you|kind accepted your follow request' && answerable === 1
+        && answered.hash === '#/notifications' && answered.sent.join() === 'ApproveFollowRequest' && answered.buttons === 0, { notes, answerable, answered });
+    await page.unroute('https://graphql.anilist.co/**', requestNotes);
+
+    // Social → Friends → Requests
+    await go('#/social');
+    await page.click('#tab-friends');
+    await settle(600);
+    await page.click('[data-sub="requests"]').catch(() => {});
+    await settle(600);
+    const requestTiles = async () => ({ answer: (await page.$$('[data-follow-answer="decline"]')).length, withdraw: (await page.$$('[data-withdraw]')).length });
+    const tilesBefore = await requestTiles();
+    const beforeTiles = mutations.length;
+    await page.click('[data-follow-answer="decline"]').catch(() => {});
+    await settle(500);
+    await page.click('[data-withdraw]').catch(() => {});
+    await settle(500);
+    const tilesAfter = await requestTiles();
+    check('social: follow requests are answered and withdrawn under Friends → Requests',
+        tilesBefore.answer === 2 && tilesBefore.withdraw === 1 && tilesAfter.answer === 1 && tilesAfter.withdraw === 0
+        && mutations.slice(beforeTiles).join() === 'DeclineFollowRequest,CancelFollowRequest', { tilesBefore, tilesAfter, sent: mutations.slice(beforeTiles) });
+
+    const links = await page.evaluate(async () => {
+        const { readableUrl } = await import(document.querySelector('script[type="module"]').src.replace('app.js', 'pages/social.js'));
+        return ['https://anilist.co/anime/440/%E5%B0%91%E5%A5%B3/', 'https://x.y/%3Cb%3E%22', 'https://x.y/%E2%80%AEgpj', 'https://x.y/%E5%B0'].map(readableUrl);
+    });
+    check('social: links read as they are meant; markup, invisible and broken characters stay encoded',
+        links.join('|') === 'https://anilist.co/anime/440/少女/|https://x.y/%3Cb%3E%22|https://x.y/%E2%80%AEgpj|https://x.y/%E5%B0', links);
+
     // One browser, two accounts: cached answers and queued saves never cross over (js/api.js)
     const isolation = await page.evaluate(async () => {
         const api = await import(document.querySelector('script[type="module"]').src.replace('app.js', 'api.js'));
@@ -648,6 +761,27 @@ function staticServer() {
     const shAfter = await page.evaluate(() => document.getElementById('search-results').innerHTML);
     await page.unroute('https://graphql.anilist.co/**', slow);
     check('search: a late answer for older text does not replace the results', shBefore === shAfter && shBefore.length > 0, { same: shBefore === shAfter });
+    // People: only names that start with the query, in the same request, and a row leads to the profile
+    const peopleAsked = [];
+    const withPeople = async (route) => {
+        const { query, variables } = route.request().postDataJSON();
+        if (!query.includes('users(search')) return route.fallback();
+        peopleAsked.push(variables);
+        const users = ['Someone', 'notsomeone', 'someoneelse'].map((name, i) => ({ id: 9000 + i, name, avatar: { medium: '' } }));
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { Page: { pageInfo: {}, media: [] }, ...(variables.people && { people: { users } }) } }) });
+    };
+    await page.route('https://graphql.anilist.co/**', withPeople);
+    await page.fill('#search-input', 'someone two');
+    await page.waitForFunction(() => document.querySelector('#search-results .empty-state'), null, { timeout: 5000 }).catch(() => {});
+    await page.fill('#search-input', 'someone');
+    await page.waitForSelector('#search-results a.search-result-item', { timeout: 5000 }).catch(() => {});
+    const people = await page.$$eval('#search-results a.search-result-item', els => els.map(el => el.getAttribute('href')));
+    await page.click('#search-results a.search-result-item').catch(() => {});
+    await settle(300);
+    const personPage = await page.evaluate(() => ({ hash: location.hash, closed: document.getElementById('search-overlay').hidden }));
+    await page.unroute('https://graphql.anilist.co/**', withPeople);
+    check('search: AniList accounts by name, and they lead to the profile', people.join() === '#/user/Someone,#/user/someoneelse'
+        && peopleAsked.map(v => v.people).join() === 'false,true' && personPage.hash === '#/user/Someone' && personPage.closed, { people, peopleAsked, personPage });
     await page.keyboard.press('Escape');
     await settle(300);
 

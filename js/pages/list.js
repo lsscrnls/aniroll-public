@@ -152,6 +152,8 @@ export async function render({ params, content }) {
     let lists = null;
     let activeIndex = 0;
 
+    const locked = !isOwn && api.followersOnly(targetUser);
+
     async function loadList(type) {
         currentType = type;
         const tabsEl = document.getElementById('list-tabs');
@@ -171,7 +173,7 @@ export async function render({ params, content }) {
             lists = [...await api.getMediaList(targetUser.id, type, token)];
         } catch (err) {
             tabsEl.innerHTML = '';
-            listContent.innerHTML = `<div class="empty-state" style="padding:var(--space-lg)"><div class="empty-state-sub">${esc(err.message)}</div></div>`;
+            listContent.innerHTML = `<div class="empty-state" style="padding:var(--space-lg)"><div class="empty-state-sub">${locked ? 'Only approved followers can see this list.' : esc(err.message)}</div></div>`;
             return;
         }
 

@@ -1,6 +1,15 @@
 # Changelog
 
-What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.0.20.
+What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.0.22.
+
+## 1 December 2026 – Follow requests and finding people
+
+- AniList accounts can now approve who follows them. On such a profile AniRoll says **Request to follow**, shows **Requested** while you wait, and lets you withdraw it.
+- Requests to you show up in your notifications, with **Accept** and **Decline**, and under **Social → Friends → Requests**, next to the ones you sent.
+- The search finds **people** too: type the start of an AniList name and open the profile.
+- Lists that only approved followers can see say so instead of looking empty, also when you try someone's Anime DNA on the start page.
+- Live now and shared calendars also work for accounts that approve their followers.
+- Links in posts show Japanese titles as they are written.
 
 ## 26 November 2026 – Come along stays come along
 

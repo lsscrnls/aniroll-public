@@ -419,6 +419,15 @@ input, select, textarea { font: inherit; color: inherit; }
     flex-shrink: 0;
 }
 
+/* As wide as a cover, so names line up with titles */
+.search-result-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+
 .search-result-info {
     flex: 1;
     display: flex;
@@ -3387,6 +3396,16 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 .friend-tile:hover, .friend-tile:focus-visible { border-color: var(--text-secondary); }
 .friend-tile .friend-remove { margin-left: auto; padding: 6px 14px; font-size: 0.8rem; }
+.friends-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-md); }
+.follow-requests + .follow-requests { margin-top: var(--space-xl); }
+.follow-requests .section-title { margin-bottom: var(--space-md); }
+.follow-answer { display: flex; gap: var(--space-sm); flex-shrink: 0; }
+.follow-answer .glass-btn { padding: 6px 14px; font-size: 0.8rem; }
+.notif-item .follow-answer { margin-top: var(--space-sm); }
+/* Two buttons next to the name left it a few letters */
+.friend-tile > div:has(> .follow-answer) { flex-wrap: wrap; }
+.friend-tile .follow-answer { flex-basis: 100%; }
+.friend-tile .follow-answer .glass-btn { flex: 1; }
 .social-subtabs { margin-bottom: var(--space-xl); }
 /* Name and match on one line: a long name shortens, the match stays whole */
 .friend-tile-info { flex: 1; min-width: 0; }

@@ -132,8 +132,8 @@ function queuePendingSave(variables) {
 const queueable = (err) => err instanceof TypeError || err instanceof SyntaxError || navigator.onLine === false
     || err.unavailable || err.rateLimited || err.throttled;
 
-// Posts, replies, likes, follows, removed followers and deletes wait in the same queue as list changes (kind says which).
-// A like or follow pressed twice before it went out cancels itself instead of going out twice.
+// Posts, replies, likes, follows, follow requests, removed followers and deletes wait in the same queue as list changes
+// (kind says which). A like pressed twice before it went out cancels itself instead of going out twice; follows: changeFollow.
 const SOCIAL = {
     post: `mutation ($text: String) { SaveTextActivity(text: $text) { id } }`,
     reply: `mutation ($activityId: Int, $text: String) { SaveActivityReply(activityId: $activityId, text: $text) { id } }`,
@@ -142,15 +142,32 @@ const SOCIAL = {
     deleteActivity: `mutation ($id: Int) { DeleteActivity(id: $id) { deleted } }`,
     deleteReply: `mutation ($id: Int) { DeleteActivityReply(id: $id) { deleted } }`,
     removeFollower: `mutation ($userId: Int) { DeleteFollower(userId: $userId) { id } }`,
+    cancelFollow: `mutation ($userId: Int) { CancelFollowRequest(userId: $userId) { id } }`,
+    approveFollow: `mutation ($userId: Int) { ApproveFollowRequest(userId: $userId) { id } }`,
+    declineFollow: `mutation ($userId: Int) { DeclineFollowRequest(userId: $userId) { id } }`,
 };
-const TOGGLES = new Set(['like', 'follow']);
 function queueSocial(kind, vars) {
     const list = loadPending();
     const key = kind === 'post' || kind === 'reply'
         ? `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
         : `${kind}-${vars.type || ''}${vars.id ?? vars.userId}`;
-    const twice = TOGGLES.has(kind) && list.some(item => item.key === key);
+    const twice = kind === 'like' && list.some(item => item.key === key);
     savePending(twice ? list.filter(item => item.key !== key) : [...list.filter(item => item.key !== key), { key, user: accountId(), kind, vars, ts: Date.now() }]);
+}
+
+// Takes a waiting change about someone back out of the queue -> the change, if there was one
+function takeQueued(kinds, userId) {
+    const list = loadPending();
+    const hit = list.find(item => kinds.includes(item.kind) && item.vars.userId === userId);
+    if (hit) savePending(list.filter(item => item !== hit));
+    return hit;
+}
+
+// A waiting follow that is already so (done on AniList meanwhile): ToggleFollow would turn it back
+async function alreadyFollowed({ userId, want }, token) {
+    if (want === undefined) return false; // queued by an older version
+    const { User } = await query(`query ($userId: Int) { User(id: $userId) { isFollowing isFollowRequested } }`, { userId }, token);
+    return want === !!(User.isFollowing || User.isFollowRequested);
 }
 
 // Runs a social write, or queues it when AniList can't take it now -> { data } | { queued: true }
@@ -184,7 +201,8 @@ export async function flushPendingSaves(token) {
             try {
                 if (item.kind) {
                     if (!SOCIAL[item.kind]) throw new Error('unknown change');
-                    await query(SOCIAL[item.kind], item.vars, token);
+                    if (item.kind !== 'follow' || !await alreadyFollowed(item.vars, token)) await query(SOCIAL[item.kind], item.vars, token);
+                    if (/follow/i.test(item.kind)) clearFollowCaches();
                     expireCache('activities(');
                 } else {
                     await saveMediaListEntry(item.vars, token, { queue: false });
@@ -382,6 +400,7 @@ function aniListError(e, httpStatus) {
     console.warn('AniList:', status, raw);
     const message =
         status === 401 || /invalid token/i.test(raw) ? 'Your AniList login ran out. Log in again to continue.'
+        : /private/i.test(raw) ? 'That’s private on AniList.'
         : status === 404 || /not found/i.test(raw) ? 'That isn’t on AniList anymore.'
         : status >= 500 ? 'AniList isn’t answering right now. Try again in a moment.'
         : 'AniList didn’t accept that. Try again in a moment.';
@@ -546,9 +565,10 @@ fragment mediaCard on Media {
     isAdult
 }`;
 
-export async function searchMedia(search, type = null, page = 1, perPage = 20, token = null) {
+// withPeople: AniList accounts whose name starts with the query come along as `people`, in the same request
+export async function searchMedia(search, type = null, page = 1, perPage = 20, token = null, withPeople = false) {
     try {
-        return await searchAniList(search, type, page, perPage, token, adultFilter('includeAdultContentInQuickSearch'));
+        return await searchAniList(search, type, page, perPage, token, adultFilter('includeAdultContentInQuickSearch'), withPeople);
     } catch (err) {
         // TMDB knows no manga, and has one page of answers
         const fb = aniListDown(err) && type !== 'MANGA' && page === 1 ? await fallbackSearch(search, token) : null;
@@ -557,23 +577,30 @@ export async function searchMedia(search, type = null, page = 1, perPage = 20, t
     }
 }
 
-async function searchAniList(search, type, page, perPage, token, adult) {
+async function searchAniList(search, type, page, perPage, token, adult, withPeople) {
+    // Account names have no spaces
+    const people = withPeople && !/\s/.test(search);
     const data = await cachedQuery(`
         ${MEDIA_CARD_FRAGMENT}
-        query ($search: String, $type: MediaType, $page: Int, $perPage: Int, $isAdult: Boolean) {
+        query ($search: String, $type: MediaType, $page: Int, $perPage: Int, $isAdult: Boolean, $people: Boolean!) {
             Page(page: $page, perPage: $perPage) {
                 pageInfo { total currentPage lastPage hasNextPage }
                 media(search: $search, type: $type, sort: [SEARCH_MATCH], isAdult: $isAdult) {
                     ...mediaCard
                 }
             }
+            people: Page(perPage: 10) @include(if: $people) {
+                users(search: $search, sort: [SEARCH_MATCH]) { id name avatar { medium } }
+            }
         }
     `, {
-        search, page, perPage, ...adult,
+        search, page, perPage, people, ...adult,
         // Omit an unset type: AniList reads an explicit `type: null` as a filter and returns 0 hits
         ...(type ? { type } : {}),
     }, token);
-    return data.Page;
+    // AniList matches anywhere in the name
+    const named = data.people?.users?.filter(u => u.name.toLowerCase().startsWith(search.toLowerCase())) || [];
+    return { ...data.Page, people: named.slice(0, 3) };
 }
 
 // A studio and its anime, most popular first (the Studio page)
@@ -779,7 +806,7 @@ export async function getUserProfile(name, token = null) {
         query ($name: String) {
             User(name: $name) {
                 id name avatar { large medium } bannerImage
-                isFollowing isFollower
+                isFollowing isFollower isFollowRequested privacy
                 about
                 statistics {
                     anime {
@@ -1283,9 +1310,7 @@ export async function getFollowers(userId, page = 1, token = null, mutual = fals
 export async function removeFollower(userId, token) {
     const { queued } = await socialOrQueue('removeFollower', { userId }, token);
     if (queued) return;
-    clearCache('followers(userId');
-    clearCache('mutualFollowers(userId');
-    clearCache('isFollowing isFollower');
+    clearFollowCaches();
 }
 
 // Replies to an activity. Drops the cached thread (the next open shows the reply) and marks
@@ -1320,17 +1345,64 @@ export async function deleteActivityReply(id, token) {
     return queued || !!data.DeleteActivityReply?.deleted;
 }
 
-// Follows or unfollows someone; the answer says which it is now. Their profile and your
-// following list are read again next time
-// following: whether you follow them now, for the answer while AniList is down (the toggle waits in the queue)
-export async function toggleFollow(userId, token, following = false) {
-    const { data, queued } = await socialOrQueue('follow', { userId }, token, `mutation ($userId: Int) { ToggleFollow(userId: $userId) { id isFollowing } }`);
-    if (queued) return !following;
-    clearCache('isFollowing isFollower');
-    clearCache('following(userId');
-    clearCache('mutualFollowers(userId');
+function clearFollowCaches() {
+    for (const q of ['isFollowing isFollower', 'following(userId', 'followers(userId', 'mutualFollowers(userId']) clearCache(q);
+}
+
+// 'following', 'requested' (their account approves followers, and they have not answered yet) or 'none'
+export function followState(user) {
+    return user?.isFollowing ? 'following' : user?.isFollowRequested ? 'requested' : 'none';
+}
+
+// Their list and posts are only for followers they approved, and you are not one
+export function followersOnly(user) {
+    return user?.privacy === 'FOLLOWER_REQUESTS' && !user.isFollowing && String(user.id) !== String(accountId());
+}
+
+// Follows, asks to follow, unfollows or withdraws the request, whichever comes next after `state` -> the new state.
+// An opposite press that still waits in the queue is taken back instead of sending both.
+export async function changeFollow({ id: userId, privacy }, state, token) {
+    const want = state === 'none';
+    const waiting = takeQueued(['follow', 'cancelFollow'], userId);
+    if (waiting) {
+        const wanted = waiting.kind === 'follow' && waiting.vars.want;
+        if (wanted !== want) return wanted ? 'none' : waiting.kind === 'cancelFollow' ? 'requested' : 'following';
+    }
+    if (state === 'requested') {
+        const { queued } = await socialOrQueue('cancelFollow', { userId }, token);
+        if (!queued) clearFollowCaches();
+        return 'none';
+    }
+    const { data, queued } = await socialOrQueue('follow', { userId, want }, token,
+        `mutation ($userId: Int) { ToggleFollow(userId: $userId) { id isFollowing isFollowRequested } }`);
+    if (queued) return !want ? 'none' : privacy === 'FOLLOWER_REQUESTS' ? 'requested' : 'following';
+    clearFollowCaches();
     expireCache('activities(');
-    return !!data.ToggleFollow?.isFollowing;
+    return followState(data.ToggleFollow);
+}
+
+// Follow requests: the ones waiting for your answer, or (sent) the ones you are waiting on. Not cached: they are
+// answered elsewhere too
+export async function getFollowRequests(page, token, sent = false) {
+    const field = sent ? 'sentFollowRequests' : 'followRequests';
+    const data = await query(`
+        query ($page: Int) {
+            Page(page: $page, perPage: 25) {
+                pageInfo { hasNextPage }
+                ${field} {
+                    id name avatar { medium } privacy
+                    statistics { anime { count episodesWatched meanScore } }
+                }
+            }
+        }
+    `, { page }, token);
+    return { pageInfo: data.Page.pageInfo, users: data.Page[field] || [] };
+}
+
+export async function answerFollowRequest(userId, accept, token) {
+    takeQueued(['approveFollow', 'declineFollow'], userId); // the last answer counts
+    const { queued } = await socialOrQueue(accept ? 'approveFollow' : 'declineFollow', { userId }, token);
+    if (!queued) clearFollowCaches();
 }
 
 // liked: whether it is liked now, for the answer while AniList is down (the toggle waits in the queue)
@@ -1359,6 +1431,16 @@ export async function getNotifications(page = 1, token) {
                         createdAt
                     }
                     ... on FollowingNotification {
+                        id type userId
+                        user { id name avatar { medium } }
+                        createdAt
+                    }
+                    ... on FollowRequestNotification {
+                        id type userId pending
+                        user { id name avatar { medium } }
+                        createdAt
+                    }
+                    ... on FollowRequestAcceptedNotification {
                         id type userId
                         user { id name avatar { medium } }
                         createdAt
@@ -1402,6 +1484,8 @@ export async function getNotifications(page = 1, token) {
             }
         }
     `, { page }, token);
+    // Someone accepted you within a profile's cache lifetime: it may still say "Requested"
+    if (data.Page.notifications?.some(n => n?.type === 'FOLLOW_REQUEST_ACCEPTED' && Date.now() - n.createdAt * 1000 < TTL.profile)) clearFollowCaches();
     return data.Page;
 }
 

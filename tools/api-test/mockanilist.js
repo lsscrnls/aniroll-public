@@ -126,15 +126,16 @@ http.createServer((req, res) => {
         const viewer = USERS[token] || null;
         const v = q.variables || {};
         const text = q.query;
-        log.push({ at: Date.now(), auth: viewer ? viewer.name : null, op: text.match(/(SaveMediaListEntry|MediaListCollection|MediaList|Viewer|Page|Media)\b/)[1], v });
+        log.push({ at: Date.now(), auth: viewer ? viewer.name : null, op: text.match(/(SaveMediaListEntry|MediaListCollection|MediaList|Viewer|Page|Media|User)\b/)[1], v });
 
         if (token && !viewer) return send(res, 401, { errors: [{ message: 'Invalid token', status: 401 }] });
         // Watch order (api/watchorder.js): parts of a franchise by id, with their prequel/sequel links
         if (/relationType\(version: 2\)/.test(text) && Array.isArray(v.ids)) {
             return send(res, 200, { data: { Page: { media: v.ids.filter(id => FRANCHISE[id]).map(id => FRANCHISE[id]) } } });
         }
-        // Whom someone follows (api/server.js followingOf): "me" and "guest" follow each other, "host" nobody
+        // Whom someone follows (api/server.js followingOf): "me" and "guest" follow each other, "host" nobody; shown to nobody else
         if (/following\(userId/.test(text)) {
+            if (viewer?.id !== v.userId) return send(res, 200, { data: { Page: { pageInfo: { hasNextPage: false }, following: [] } } });
             const following = { 1: [{ id: 2, name: 'guest', avatar: { medium: 'https://s4.anilist.co/g.png' } }], 2: [{ id: 1, name: 'me', avatar: { medium: 'https://s4.anilist.co/a.png' } }] }[v.userId] || [];
             return send(res, 200, { data: { Page: { pageInfo: { hasNextPage: false }, following } } });
         }
@@ -150,6 +151,10 @@ http.createServer((req, res) => {
             e.updatedAt = Math.floor(Date.now() / 1000);
             list[v.mediaId] = e;
             return send(res, 200, { data: { SaveMediaListEntry: { progress: e.progress, status: e.status, repeat: e.repeat } } });
+        }
+        if (/User\(name/.test(text)) {
+            const user = v.name === 'followers-only' ? { id: 77 } : null;
+            return send(res, user ? 200 : 404, { data: { User: user }, ...(user ? {} : { errors: [{ message: 'Not Found.', status: 404 }] }) });
         }
         if (/MediaListCollection/.test(text) && v.name) {
             // The landing page's DNA try (by name): one public list, one private, the rest unknown

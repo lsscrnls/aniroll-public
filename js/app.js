@@ -624,7 +624,7 @@ function setupSearch() {
 
     // A result opens the detail panel (js/a11y.js); the search closes first, so Escape and
     // focus belong to the panel. These run before the document-wide handler.
-    results?.addEventListener('click', (e) => { if (e.target.closest('[data-open]')) closeSearch(); });
+    results?.addEventListener('click', (e) => { if (e.target.closest('[data-open], a')) closeSearch(); });
     results?.addEventListener('keydown', (e) => {
         if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open]')) closeSearch();
     });
@@ -666,11 +666,12 @@ function setupSearch() {
 
         timeout = setTimeout(async () => {
             try {
-                const data = await api.searchMedia(q, null, 1, 8, getToken());
+                const data = await api.searchMedia(q, null, 1, 8, getToken(), true);
                 if (mine !== typed) return;
                 const ownIds = new Set(own.map(e => e.media.id));
                 const rest = (data.media || []).filter(m => !ownIds.has(m.id));
                 results.innerHTML = ownHtml + (rest.length ? `${ownHtml ? '<div class="search-group-title">On AniList</div>' : ''}${rest.map(m => searchRow(m, m.mediaListEntry)).join('')}` : '')
+                    + (data.people?.length ? `<div class="search-group-title">People</div>${data.people.map(personRow).join('')}` : '')
                     || '<div class="empty-state" style="padding:var(--space-lg)"><div class="empty-state-sub">No results found</div></div>';
             } catch (err) {
                 if (mine !== typed) return;
@@ -691,6 +692,14 @@ function searchRow(m, entry) {
                 <div class="search-result-meta">${[api.formatFormat(m.format) || '', m.meanScore ? m.meanScore + '%' : '', m.episodes ? `${m.episodes} Ep` : '', m.chapters ? `${m.chapters} Ch` : ''].filter(Boolean).join(' · ')}${status}</div>
             </div>
         </div>`;
+}
+
+function personRow(u) {
+    return `
+        <a class="search-result-item" href="#/user/${encodeURIComponent(u.name)}">
+            <img class="search-result-avatar" src="${esc(u.avatar?.medium || '')}" alt="" loading="lazy">
+            <div class="search-result-info"><div class="search-result-title">${esc(u.name)}</div></div>
+        </a>`;
 }
 
 // Entries of your anime and manga lists whose title has the query in it, best first (title start, then anywhere)

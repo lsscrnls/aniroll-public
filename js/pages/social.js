@@ -4,6 +4,7 @@ import { getToken, isLoggedIn } from '../auth.js';
 import { matchDna } from '../dna.js';
 import { freshMatch, keepMatch } from '../dnamatches.js';
 import { parseSpoilers } from '../spoiler.js';
+import { followAnswer } from './notifications.js';
 
 // Another look can add to each post's row and draw every post as a row (js/tint.js); null for the plain one
 let feedLook = null;
@@ -39,9 +40,9 @@ export async function render({ content }) {
     // Per person and show, which viewing the next older post belongs to (kept across "Load More")
     let rewatchRuns = new Map();
     let currentTab = 'following';
-    // Friends: following, followers or mutuals
+    // Friends: following, followers, mutuals or follow requests
     const SUBTABS = {
-        friends: [['following', 'Following'], ['followers', 'Followers'], ['mutuals', 'Mutuals']],
+        friends: [['following', 'Following'], ['followers', 'Followers'], ['mutuals', 'Mutuals'], ['requests', 'Requests']],
     };
     const subTab = { friends: 'following' };
     const subtabs = content.querySelector('#social-subtabs');
@@ -197,15 +198,17 @@ export async function render({ content }) {
 
     async function loadFriendsList(container, page = 1) {
         const kind = subTab.friends;
+        if (kind === 'requests') return loadRequests(container);
         try {
             const result = kind === 'following'
                 ? await api.getFollowing(user.id, page, token).then(r => ({ pageInfo: r.pageInfo, users: r.following }))
                 : await api.getFollowers(user.id, page, token, kind === 'mutuals');
             if (kind !== subTab.friends || currentTab !== 'friends') return;
             const friends = result.users;
+            const tile = (f) => friendTile(f, kind === 'following' ? '' : removeButton(f));
             if (page > 1) {
                 container.querySelector('.friends-more')?.remove();
-                container.querySelector('.friends-grid')?.insertAdjacentHTML('beforeend', friends.map(friendTile).join(''));
+                container.querySelector('.friends-grid')?.insertAdjacentHTML('beforeend', friends.map(tile).join(''));
                 if (result.pageInfo?.hasNextPage) container.insertAdjacentHTML('beforeend', moreFriends(page + 1));
                 fillMatches(container, friends);
                 return;
@@ -217,25 +220,73 @@ export async function render({ content }) {
                 return;
             }
 
-            container.innerHTML = `<div class="friends-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--space-md)">
-                ${friends.map(friendTile).join('')}
+            container.innerHTML = `<div class="friends-grid">
+                ${friends.map(tile).join('')}
             </div>${result.pageInfo?.hasNextPage ? moreFriends(2) : ''}`;
             fillMatches(container, friends);
-            if (!container.dataset.friendsMore) {
-                container.dataset.friendsMore = '1';
-                container.addEventListener('click', (ev) => {
-                    const remove = ev.target.closest('[data-remove-follower]');
-                    if (remove) { ev.stopPropagation(); removeFollower(remove); return; }
-                    const btn = ev.target.closest('[data-friends-page]');
-                    if (!btn) return;
-                    btn.disabled = true;
-                    loadFriendsList(container, Number(btn.dataset.friendsPage));
-                });
-            }
         } catch (err) {
             container.innerHTML = `<div class="empty-state"><div class="empty-state-sub">${esc(err.message)}</div></div>`;
         }
     }
+    content.querySelector('#social-content').addEventListener('click', (ev) => {
+        const remove = ev.target.closest('[data-remove-follower]');
+        if (remove) { ev.stopPropagation(); removeFollower(remove); return; }
+        const request = ev.target.closest('[data-follow-answer], [data-withdraw]');
+        if (request) { ev.stopPropagation(); answerRequest(request); return; }
+        const more = ev.target.closest('[data-friends-page], [data-requests-page]');
+        if (!more) return;
+        more.disabled = true;
+        const container = ev.currentTarget;
+        if (more.dataset.friendsPage) loadFriendsList(container, Number(more.dataset.friendsPage));
+        else moreRequests(more);
+    });
+
+    const requestTile = (f, sent) => friendTile(f, sent
+        ? `<button class="glass-btn glass-btn-secondary friend-remove" data-withdraw="${f.id}" data-privacy="${f.privacy || ''}" aria-label="Withdraw your request to ${esc(f.name)}">Withdraw</button>`
+        : followAnswer(f));
+    const requestsMore = (next, sent) => `<div class="friends-more" style="text-align:center;margin-top:var(--space-lg)"><button class="glass-btn glass-btn-secondary" data-requests-page="${next}"${sent ? ' data-sent' : ''}>Show more</button></div>`;
+
+    async function loadRequests(container) {
+        const [received, sent] = await Promise.all([api.getFollowRequests(1, token), api.getFollowRequests(1, token, true)]);
+        if (subTab.friends !== 'requests' || currentTab !== 'friends') return;
+        const section = (title, result, isSent, empty) => `<section class="follow-requests">
+            <h2 class="section-title">${title}</h2>
+            ${result.users.length ? `<div class="friends-grid">${result.users.map(f => requestTile(f, isSent)).join('')}</div>
+                ${result.pageInfo?.hasNextPage ? requestsMore(2, isSent) : ''}` : `<div class="empty-state-sub">${empty}</div>`}
+        </section>`;
+        container.innerHTML = section('Waiting for your answer', received, false, 'Nobody is waiting. Requests come in when your AniList account only lets approved followers see your list.')
+            + section('Sent by you', sent, true, 'You have no open requests.');
+    }
+
+    async function moreRequests(btn) {
+        const sent = 'sent' in btn.dataset;
+        const page = Number(btn.dataset.requestsPage);
+        const section = btn.closest('.follow-requests');
+        try {
+            const result = await api.getFollowRequests(page, token, sent);
+            section.querySelector('.friends-more')?.remove();
+            section.querySelector('.friends-grid')?.insertAdjacentHTML('beforeend', result.users.map(f => requestTile(f, sent)).join(''));
+            if (result.pageInfo?.hasNextPage) section.insertAdjacentHTML('beforeend', requestsMore(page + 1, sent));
+        } catch (err) {
+            btn.disabled = false;
+            toast(err.message, 'error');
+        }
+    }
+
+    async function answerRequest(btn) {
+        const tile = btn.closest('.friend-tile');
+        const buttons = tile.querySelectorAll('button');
+        buttons.forEach(b => { b.disabled = true; });
+        try {
+            if (btn.dataset.withdraw) await api.changeFollow({ id: Number(btn.dataset.withdraw), privacy: btn.dataset.privacy }, 'requested', token);
+            else await api.answerFollowRequest(Number(btn.dataset.user), btn.dataset.followAnswer === 'accept', token);
+            tile.remove();
+        } catch (err) {
+            buttons.forEach(b => { b.disabled = false; });
+            toast(err.message, 'error');
+        }
+    }
+
     // Taste match next to each friend (js/dna.js): known ones at once; the rest one list at a time, a few
     // seconds apart and at most eight per page, so AniList barely notices. Kept a week (js/dnamatches.js).
     async function fillMatches(container, friends) {
@@ -275,7 +326,8 @@ export async function render({ content }) {
         });
     }
     const moreFriends = (next) => `<div class="friends-more" style="text-align:center;margin-top:var(--space-lg)"><button class="glass-btn glass-btn-secondary" data-friends-page="${next}">Show more</button></div>`;
-    const friendTile = (f) => `
+    const removeButton = (f) => `<button class="glass-btn glass-btn-secondary friend-remove" data-remove-follower="${f.id}" data-name="${esc(f.name)}" title="Remove ${esc(f.name)} from your followers">Remove</button>`;
+    const friendTile = (f, action) => `
                     <div class="friend-tile" data-go="/user/${esc(f.name)}" role="link" tabindex="0">
                         <div style="display:flex;align-items:center;gap:var(--space-md)">
                             <img src="${f.avatar?.medium || ''}" alt="${esc(f.name)}" style="width:48px;height:48px;border-radius:var(--radius-full);object-fit:cover">
@@ -285,7 +337,7 @@ export async function render({ content }) {
                                     ${f.statistics?.anime?.count || 0} Anime · ${f.statistics?.anime?.episodesWatched || 0} Ep · Avg ${f.statistics?.anime?.meanScore || 0}
                                 </div>
                             </div>
-                            ${subTab.friends === 'following' ? '' : `<button class="glass-btn glass-btn-secondary friend-remove" data-remove-follower="${f.id}" data-name="${esc(f.name)}" title="Remove ${esc(f.name)} from your followers">Remove</button>`}
+                            ${action}
                         </div>
                     </div>`;
 
@@ -320,6 +372,17 @@ function mediaLinkAttrs(url) {
         : `href="${url}" target="_blank" rel="noopener"`;
 }
 
+// Percent-encoded letters (Japanese titles in AniList links) as they read. ASCII stays encoded, and so do
+// invisible and direction-changing characters: those could disguise the address
+export function readableUrl(url) {
+    return url.replace(/(?:%[89A-F][0-9A-F])+/gi, (run) => {
+        try {
+            const text = decodeURIComponent(run);
+            return /[\p{C}\p{Z}⟦⟧]/u.test(text) ? run : text;
+        } catch { return run; }
+    });
+}
+
 function formatInline(line) {
     // Finished links are parked behind ⟦n⟧ markers so later passes can't rewrite them.
     // (A plain " 11 " marker would collide with text like "Episode 11 in …".)
@@ -332,11 +395,11 @@ function formatInline(line) {
     s = s.replace(/img\d*%?\((https:\/\/[^\s)⟦]+)\)/gi,
         (_, url) => keep(`<img class="activity-img" src="${url}" alt="" loading="lazy">`));
     s = s.replace(/(?:youtube|webm)\((https?:\/\/[^\s)⟦]+)\)/gi,
-        (_, url) => keep(`<a class="activity-link" href="${url}" target="_blank" rel="noopener">${url}</a>`));
+        (_, url) => keep(`<a class="activity-link" href="${url}" target="_blank" rel="noopener">${readableUrl(url)}</a>`));
     s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)⟦]+)\)/g,
         (_, label, url) => keep(`<a class="activity-link" ${mediaLinkAttrs(url)}>${label}</a>`));
     s = s.replace(/https?:\/\/[^\s<⟦]+/g,
-        (url) => keep(`<a class="activity-link" ${mediaLinkAttrs(url)}>${url}</a>`));
+        (url) => keep(`<a class="activity-link" ${mediaLinkAttrs(url)}>${readableUrl(url)}</a>`));
     s = s.replace(/@(\w+)/g, (_, name) => keep(`<a href="#/user/${name}" class="activity-mention">@${name}</a>`));
     // Emphasis runs last, on text only — links and mentions are already parked
     s = s.replace(/(__|\*\*)(?=\S)(.+?\S)\1/g, '<strong>$2</strong>');
