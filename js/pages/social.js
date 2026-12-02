@@ -276,12 +276,16 @@ export async function render({ content }) {
     async function answerRequest(btn) {
         const tile = btn.closest('.friend-tile');
         const buttons = tile.querySelectorAll('button');
+        const label = btn.textContent;
         buttons.forEach(b => { b.disabled = true; });
+        // The rate limit can hold a request back for a while; say that it is on its way
+        btn.textContent = btn.dataset.withdraw ? 'Withdrawing…' : btn.dataset.followAnswer === 'accept' ? 'Accepting…' : 'Declining…';
         try {
             if (btn.dataset.withdraw) await api.changeFollow({ id: Number(btn.dataset.withdraw), privacy: btn.dataset.privacy }, 'requested', token);
             else await api.answerFollowRequest(Number(btn.dataset.user), btn.dataset.followAnswer === 'accept', token);
             tile.remove();
         } catch (err) {
+            btn.textContent = label;
             buttons.forEach(b => { b.disabled = false; });
             toast(err.message, 'error');
         }

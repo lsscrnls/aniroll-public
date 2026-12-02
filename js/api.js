@@ -420,10 +420,15 @@ async function query(q, variables = {}, token = null) {
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
+    // Without a limit a stalled request kept its buttons grey for good
     const res = await fetch(API_URL, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ query: q, variables })
+        body: JSON.stringify({ query: q, variables }),
+        signal: AbortSignal.timeout(20000)
+    }).catch(err => {
+        if (err?.name !== 'TimeoutError') throw err;
+        throw new Error('AniList took too long to answer. Try again in a moment.');
     });
 
     rateLimitRemaining = parseInt(res.headers.get('X-RateLimit-Remaining') || '90');
@@ -1419,12 +1424,15 @@ export async function toggleLike(id, type, token, liked = false) {
     return data.ToggleLikeV2;
 }
 
+// Reading does not mark anything read: the unread count comes along, so the newest ones can be told apart,
+// and markNotificationsRead follows once they are on screen
 export async function getNotifications(page = 1, token) {
     const data = await query(`
         query ($page: Int) {
+            Viewer { unreadNotificationCount }
             Page(page: $page, perPage: 25) {
                 pageInfo { total currentPage lastPage hasNextPage }
-                notifications(resetNotificationCount: true) {
+                notifications(resetNotificationCount: false) {
                     ... on AiringNotification {
                         id type animeId episode contexts
                         media { id title { userPreferred english romaji native } coverImage { large } }
@@ -1486,7 +1494,11 @@ export async function getNotifications(page = 1, token) {
     `, { page }, token);
     // Someone accepted you within a profile's cache lifetime: it may still say "Requested"
     if (data.Page.notifications?.some(n => n?.type === 'FOLLOW_REQUEST_ACCEPTED' && Date.now() - n.createdAt * 1000 < TTL.profile)) clearFollowCaches();
-    return data.Page;
+    return { ...data.Page, unread: data.Viewer?.unreadNotificationCount || 0 };
+}
+
+export async function markNotificationsRead(token) {
+    await query(`query { Page(perPage: 1) { notifications(resetNotificationCount: true) { __typename } } }`, {}, token);
 }
 
 // AniList down: the post waits in the queue -> { id: null, queued: true }

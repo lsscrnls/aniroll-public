@@ -36,15 +36,17 @@ function watch(entry) {
 // root: the element holding the dialog's content. onClose: what Escape does — it must end
 // up calling the returned release(). onBack: what going back does (the back button, a swipe
 // from the edge), when that is not simply closing. focus: selector of the element to focus first.
-export function openDialog(root, { label, onClose, onBack, focus } = {}) {
+// modal: false for a panel beside the page, which stays usable: focus moves in but is not held there.
+/** @param {Element} root @param {{ label?: string, onClose?: Function, onBack?: Function, focus?: string, modal?: boolean }} [options] */
+export function openDialog(root, { label, onClose, onBack, focus, modal = true } = {}) {
     const open = stack.find(d => d.root === root);
     if (open) return open.release;
 
     root.setAttribute('role', 'dialog');
-    root.setAttribute('aria-modal', 'true');
+    if (modal) root.setAttribute('aria-modal', 'true');
     if (label) root.setAttribute('aria-label', label);
 
-    const entry = { root, onClose, onBack: onBack || onClose, watchers: [], returnTo: document.activeElement };
+    const entry = { root, onClose, onBack: onBack || onClose, modal, watchers: [], returnTo: document.activeElement };
     entry.release = () => {
         const i = stack.indexOf(entry);
         if (i < 0) return;
@@ -107,7 +109,7 @@ document.addEventListener('keydown', (e) => {
         top.onClose?.();
         return;
     }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || !top.modal) return;
     const items = focusables(top.root);
     if (!items.length) {
         e.preventDefault();

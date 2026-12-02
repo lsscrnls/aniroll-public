@@ -8,7 +8,7 @@ import { prefersReducedMotion } from './animations.js';
 import { accountState, saveAccountState } from './accountstate.js';
 
 // The version people see; scripts/release.sh counts it up (caches are busted by scripts/fingerprint.js)
-export const RELEASE = '2.0.0.22';
+export const RELEASE = '2.0.0.23';
 const SEEN_KEY = 'aniroll_seen_changes';
 // Set when a new browser was marked up to date by itself: the account's own answer replaces it
 const AUTO_KEY = 'aniroll_seen_auto';
@@ -21,6 +21,17 @@ const AUTO_KEY = 'aniroll_seen_auto';
 // its offset) stays hidden until then: what is live already can be announced at a set time. A later release of the
 // day counts (its id) only once one of its items shows.
 const CHANGES = [
+    {
+        id: '2026-12-03',
+        title: 'Notifications beside the page',
+        items: [
+            'The bell opens your notifications in a panel next to the page instead of a page of its own. It shows what is new first; <strong>Show earlier</strong> brings the rest, and more load as you scroll. The full page is one button away.',
+            'Notification rows are smaller, so more of them fit at once.',
+            'On a wider screen, details and notifications no longer grey out the page: it moves aside and stays usable, so you can open the next show without closing anything.',
+            'Accepting or declining a follow request says so while AniList takes its time, and a request that never comes back gives up after a while instead of leaving the buttons grey.',
+            'Profiles with many stats no longer run off the edge on phones.',
+        ],
+    },
     {
         id: '2026-12-01',
         title: 'Follow requests and finding people',

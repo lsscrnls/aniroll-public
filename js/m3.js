@@ -291,15 +291,6 @@ export function setup() {
     // Cursor (mouse and trackpad only)
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) cleanups.push(setupCursor());
 
-    // The detail sheet slides in and the page makes room for it
-    const overlay = document.getElementById('detail-panel-overlay');
-    if (overlay) {
-        const sync = () => document.body.classList.toggle('m3-sheet-open', overlay.classList.contains('open'));
-        const mo = new MutationObserver(sync);
-        mo.observe(overlay, { attributes: true, attributeFilter: ['class'] });
-        sync();
-        cleanups.push(() => { mo.disconnect(); document.body.classList.remove('m3-sheet-open'); });
-    }
 
     // A cover inside a widget opens its show instead of following the widget's link
     const onWidgetCover = (e) => {

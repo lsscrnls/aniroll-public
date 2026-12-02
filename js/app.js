@@ -50,6 +50,7 @@ async function init() {
     applyAccentColor(getAccentColor());
     initActivation();
     setupSlidePanel();
+    setupNotifPanel();
 
     // Back from AniList without signing in after "Add account": the account you had takes over again
     if (!handleOAuthCallback()) resumeAfterCancelledAdd();
@@ -583,7 +584,7 @@ function setupNav() {
         toast(`Theme: ${names[next]}`, 'success');
     });
 
-    notifBtn?.addEventListener('click', () => navigate('/notifications'));
+    notifBtn?.addEventListener('click', toggleNotifPanel);
 
 }
 
@@ -784,6 +785,7 @@ function setupSlidePanel() {
         releasePanel?.();
         releasePanel = null;
         startLenis();
+        syncSide();
     }
     // Material 3 morphs the cover back into the card it came from (js/m3.js sets the hook)
     function close() {
@@ -813,6 +815,66 @@ function setupSlidePanel() {
     window.__openDetailPanel = openDetailPanel;
 }
 
+// Wider than a phone, the side panels sit beside the page instead of over it (style.css, "a column beside it")
+const besidePage = () => matchMedia('(min-width: 769px)').matches;
+
+// The page makes room for the widest open side panel, where there is room to make (style.css: 1100px)
+function syncSide() {
+    const widths = [...document.querySelectorAll('.detail-panel-overlay.open .detail-panel')].map(p => p.offsetWidth);
+    const width = matchMedia('(min-width: 1100px)').matches ? Math.max(0, ...widths) : 0;
+    document.documentElement.style.setProperty('--side-w', `${width}px`);
+    document.body.classList.toggle('side-open', width > 0);
+}
+
+// ===== The notifications panel (the bell) =====
+// Never a page of its own unless asked for: its maximize button leads to #/notifications
+let releaseNotifs = null;
+
+function closeNotifPanel() {
+    const overlay = document.getElementById('notif-panel-overlay');
+    if (!overlay?.classList.contains('open')) return;
+    overlay.classList.remove('open');
+    overlay.setAttribute('inert', '');
+    releaseNotifs?.();
+    releaseNotifs = null;
+    startLenis();
+    syncSide();
+}
+
+async function toggleNotifPanel() {
+    const overlay = document.getElementById('notif-panel-overlay');
+    const body = document.getElementById('notif-panel-body');
+    if (!overlay || !body) return;
+    if (overlay.classList.contains('open')) return closeNotifPanel();
+    if (location.hash === '#/notifications') return;
+    overlay.classList.add('open');
+    overlay.removeAttribute('inert');
+    const modal = !besidePage();
+    releaseNotifs = openDialog(overlay.querySelector('.detail-panel'), { label: 'Notifications', onClose: closeNotifPanel, modal });
+    if (modal) stopLenis();
+    syncSide();
+    body.scrollTop = 0;
+    const { renderPanel } = await import('./pages/notifications.js');
+    renderPanel(body);
+}
+
+function setupNotifPanel() {
+    const overlay = document.getElementById('notif-panel-overlay');
+    if (!overlay) return;
+    document.getElementById('notif-panel-close-btn')?.addEventListener('click', closeNotifPanel);
+    overlay.querySelector('.detail-panel-backdrop')?.addEventListener('click', closeNotifPanel);
+    document.getElementById('notif-panel-full-btn')?.addEventListener('click', () => {
+        closeNotifPanel();
+        navigate('/notifications');
+    });
+    // On a phone the panel covers the page: going to a profile leaves it, beside the page it stays
+    overlay.addEventListener('click', (e) => {
+        if (!besidePage() && e.target.closest('a[href^="#/"], [data-go]')) closeNotifPanel();
+    });
+    window.addEventListener('hashchange', () => { if (location.hash === '#/notifications') closeNotifPanel(); });
+    matchMedia('(min-width: 1100px)').addEventListener?.('change', syncSide);
+}
+
 // Set by setupSlidePanel; the panel is one dialog however often a related title is opened in it
 let closeDetailPanel = null;
 let releasePanel = null;
@@ -839,8 +901,10 @@ async function openDetailPanel(id, { back = false } = {}) {
     overlay.dataset.mediaId = id;
     overlay.classList.add('open');
     overlay.removeAttribute('inert');
-    releasePanel = openDialog(panel, { label: 'Details', onClose: closeDetailPanel, onBack: panelBack });
-    stopLenis();
+    const modal = !besidePage();
+    releasePanel = openDialog(panel, { label: 'Details', onClose: closeDetailPanel, onBack: panelBack, modal });
+    if (modal) stopLenis();
+    syncSide();
     body.scrollTop = 0;
     body.innerHTML = '<div class="page-loader" style="padding:var(--space-3xl)"><div class="loader-spinner"></div></div>';
 

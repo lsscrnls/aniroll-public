@@ -46,6 +46,8 @@
     --space-section: 120px;
 
     --content-max: 1200px;
+    /* The width an open side panel takes from the page (js/app.js syncSide) */
+    --side-w: 0px;
 
     color-scheme: light dark;
 }
@@ -1358,8 +1360,9 @@ input, select, textarea { font: inherit; color: inherit; }
 /* ===== Notifications ===== */
 .notif-item {
     display: flex;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    align-items: center;
+    gap: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-md);
     border-radius: var(--radius-xl);
     transition: background var(--duration-fast) var(--md-standard);
     cursor: none;
@@ -1371,8 +1374,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .notif-item.unread { border-left: 3px solid var(--user-accent); }
 
 .notif-icon {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: var(--radius-full);
     background: var(--bg-secondary);
     display: flex;
@@ -1383,8 +1386,12 @@ input, select, textarea { font: inherit; color: inherit; }
 }
 
 .notif-icon svg { width: 18px; height: 18px; }
-.notif-text { font-size: 0.9rem; line-height: 1.5; }
-.notif-time {margin-top: 4px; }
+.notif-icon img { width: 100%; height: 100%; object-fit: cover; }
+.notif-cover { width: 32px; height: 45px; border-radius: var(--radius-sm); object-fit: cover; flex-shrink: 0; }
+.notif-text { font-size: 0.85rem; line-height: 1.4; }
+.notif-time { margin-top: 2px; font-size: 0.75rem; }
+.notif-caught-up { padding: 0 var(--space-xs) var(--space-sm); font-size: 0.85rem; color: var(--text-secondary); }
+:is(.notif-earlier, .notif-more) { text-align: center; margin-top: var(--space-lg); min-height: 1px; }
 
 /* ===== Tabs ===== */
 .tab-group {
@@ -2228,6 +2235,28 @@ input, select, textarea { font: inherit; color: inherit; }
 
 .detail-panel-body .detail-cover { width: 130px; }
 
+/* The notifications beside the page (the bell): narrower than the details, a title in the bar */
+.notif-panel { width: min(400px, 100%); }
+.notif-panel .detail-panel-actions { align-items: center; }
+.notif-panel-title { margin-right: auto; padding-left: var(--space-md); font-size: 1.1rem; font-weight: 600; }
+.notif-panel .detail-panel-body { padding: var(--space-sm) var(--space-md) var(--space-4xl); }
+.notif-panel-overlay { z-index: 499; }
+
+/* On a wide screen a side panel is no dialog over the page but a column beside it: no scrim, the page
+   stays usable and makes room (--side-w, set by js/app.js), so nothing has to be closed to go on */
+@media (min-width: 769px) {
+    .detail-panel-backdrop { display: none; }
+    .detail-panel-overlay.open { pointer-events: none; }
+    .detail-panel-overlay.open .detail-panel { pointer-events: auto; }
+}
+.main-content { transition: margin var(--duration-slow) var(--md-standard), max-width var(--duration-slow) var(--md-standard); }
+@media (min-width: 1100px) {
+    body.side-open .main-content {
+        max-width: min(var(--content-max), calc(100% - var(--side-w)));
+        margin-left: max(0px, (100% - var(--side-w) - var(--content-max)) / 2);
+    }
+}
+
 .detail-panel-body .detail-title { font-size: 1.3rem; }
 
 @media (max-width: 768px) {
@@ -2327,6 +2356,10 @@ input, select, textarea { font: inherit; color: inherit; }
     :is(.detail-meta, .detail-facts) { justify-content: center; }
 
     .profile-info { flex-direction: column; align-items: center; text-align: center; }
+    /* Six stats side by side are wider than a phone; they wrap, centred like the rest */
+    .profile-info > div { max-width: 100%; }
+    :is(.profile-name-row, .profile-stats-row) { justify-content: center; }
+    .profile-stats-row { flex-wrap: wrap; gap: var(--space-sm); }
     .media-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--space-md); }
 
     .toast-container { left: var(--space-md); right: var(--space-md);}
@@ -5570,9 +5603,15 @@ h1[tabindex="-1"]:focus { outline: none; }
         margin-right: auto;
     }
 }
+@media (min-width: 1100px) {
+    :root[data-design="m3"] body.side-open .main-content {
+        max-width: min(var(--content-max), calc(100vw - var(--md-rail) - var(--side-w)));
+        margin-left: calc(var(--md-rail) + max(0px, (100vw - var(--md-rail) - var(--side-w) - var(--content-max)) / 2));
+    }
+}
 /* The wide Discover pages (style.css) measure from the window; here the rail takes its share */
 @media (min-width: 1265px) {
-    :root[data-design="m3"] .discover-page { --wide: min(1600px, calc(100vw - var(--md-rail) - 2 * var(--space-xl))); }
+    :root[data-design="m3"] .discover-page { --wide: min(1600px, calc(100vw - var(--md-rail) - var(--side-w) - 2 * var(--space-xl))); }
 }
 
 /* ===== Buttons: filled, tonal, outlined; the shape tightens while pressed ===== */
@@ -5900,7 +5939,7 @@ h1[tabindex="-1"]:focus { outline: none; }
 :root[data-design="m3"] .skeleton-card { border-radius: var(--radius-lg); aspect-ratio: 2 / 3.55; }
 
 /* ----- Segmented lists: rows with 2px gaps, big corners only at the ends ----- */
-:root[data-design="m3"] :is(#notif-list, .list-content, #mal-list) { background: transparent !important; padding: 0 !important; display: flex; flex-direction: column; gap: 2px; }
+:root[data-design="m3"] :is(.notif-list, .list-content, #mal-list) { background: transparent !important; padding: 0 !important; display: flex; flex-direction: column; gap: 2px; }
 :root[data-design="m3"] :is(.notif-item, .list-entry, .schedule-item) {
     background: var(--md-surface-container-low);
     border-radius: 4px;
@@ -7451,14 +7490,10 @@ h1[tabindex="-1"]:focus { outline: none; }
     :root[data-design="m3"] .m3-cursor-shape, :root[data-design="m3"] .m3-cursor-shape svg { transition-duration: .01s; }
 }
 
-/* ----- The detail sheet makes room: the page slides a little to the left and settles back when it closes ----- */
-:root[data-design="m3"] .main-content { transition: transform var(--duration-slow) var(--m3-gentle), opacity var(--duration) var(--md-standard); }
-@media (min-width: 769px) {
-    :root[data-design="m3"] body.m3-sheet-open .main-content { transform: translateX(-72px) scale(.985); transform-origin: 30% 30%; opacity: .92; }
-}
+/* The page making room for a side panel moves with the M3 spring */
+:root[data-design="m3"] .main-content { transition: margin var(--duration-slow) var(--m3-gentle), max-width var(--duration-slow) var(--m3-gentle); }
 @media (prefers-reduced-motion: reduce) {
-    :root[data-design="m3"] .main-content { transition: none; }
-    :root[data-design="m3"] body.m3-sheet-open .main-content { transform: none; }
+    .main-content, :root[data-design="m3"] .main-content { transition: none; }
 }
 /* Without its own cursor (no fine pointer): AniRoll's `cursor: none` must not hide the system one */
 :root[data-design="m3"]:not(.m3-cursor-on) *:not(a, button, [role="button"], [role="link"], [data-open], [data-go], label) { cursor: auto; }

@@ -181,6 +181,22 @@
         </div>
     </div>
 
+    <div id="notif-panel-overlay" class="detail-panel-overlay notif-panel-overlay" inert>
+        <div class="detail-panel-backdrop"></div>
+        <div class="detail-panel notif-panel">
+            <div class="detail-panel-actions">
+                <h2 class="notif-panel-title">Notifications</h2>
+                <button id="notif-panel-full-btn" class="detail-panel-action-btn magnetic" aria-label="All notifications">
+                    <svg data-icon="open_in_full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
+                <button id="notif-panel-close-btn" class="detail-panel-action-btn magnetic" aria-label="Close">
+                    <svg data-icon="close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div id="notif-panel-body" class="detail-panel-body"></div>
+        </div>
+    </div>
+
     <div id="modal-container" hidden></div>
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 

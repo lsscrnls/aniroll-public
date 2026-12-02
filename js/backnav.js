@@ -120,7 +120,7 @@ function setupSwipe() {
             dragging = true;
             hint.classList.add('is-on');
             moved = dialogOpen()
-                ? document.querySelector('#detail-panel-overlay.open .detail-panel')
+                ? [...document.querySelectorAll('.detail-panel-overlay.open .detail-panel')].at(-1)
                 : document.getElementById('content');
         }
         // The page must not scroll while the finger pulls it back

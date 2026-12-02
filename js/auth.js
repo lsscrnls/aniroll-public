@@ -1,6 +1,7 @@
 // @ts-check
-// AniRoll's app at AniList (anilist.co/settings/developer)
-export const CLIENT_ID = '50643';
+// AniRoll's app at AniList (anilist.co/settings/developer). An app sends the login back only to its one
+// address, so localhost has its own (58803, back to http://localhost:3000)
+export const CLIENT_ID = globalThis.location?.hostname === 'localhost' ? '58803' : '50643';
 const TOKEN_KEY = 'aniroll_token';
 const USER_KEY = 'aniroll_user';
 

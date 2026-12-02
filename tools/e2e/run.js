@@ -668,6 +668,38 @@ function staticServer() {
         && answered.hash === '#/notifications' && answered.sent.join() === 'ApproveFollowRequest' && answered.buttons === 0, { notes, answerable, answered });
     await page.unroute('https://graphql.anilist.co/**', requestNotes);
 
+    // The bell opens a panel beside the page: only the two new ones, the earlier ones on request; read once shown
+    let markedRead = 0;
+    const panelNotes = route => {
+        const body = route.request().postDataJSON();
+        if (/resetNotificationCount: true/.test(body.query)) { markedRead++; return route.fulfill({ contentType: 'application/json', body: '{"data":{"Page":{"notifications":[]}}}' }); }
+        if (!/FollowRequestNotification/.test(body.query)) return route.fallback();
+        const createdAt = Math.floor(Date.now() / 1000) - 60;
+        const note = (id, name) => ({ id, type: 'FOLLOWING', user: { id, name, avatar: { medium: '' } }, createdAt });
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { Viewer: { unreadNotificationCount: 2 },
+            Page: { pageInfo: { hasNextPage: false }, notifications: [note(1, 'new1'), note(2, 'new2'), note(3, 'old1'), note(4, 'old2')] } } }) });
+    };
+    await page.route('https://graphql.anilist.co/**', panelNotes);
+    await go('#/social');
+    await page.click('#notif-btn');
+    await page.waitForSelector('#notif-panel-body .notif-item', { timeout: 5000 }).catch(() => {});
+    const shownNames = () => page.$$eval('#notif-panel-body .notif-item:not([hidden]) strong', els => els.map(e => e.textContent));
+    const bell = { first: (await shownNames()).join(), earlier: await page.isVisible('#notif-panel-body .notif-earlier button') };
+    await page.click('#notif-panel-body .notif-earlier button').catch(() => {});
+    bell.all = (await shownNames()).join();
+    bell.read = markedRead;
+    bell.page = await page.evaluate(() => ({ hash: location.hash, modal: document.querySelector('.notif-panel').getAttribute('aria-modal'),
+        // Beside the page nothing covers it: just left of the panel is the page itself
+        free: !document.elementFromPoint(document.querySelector('.notif-panel').getBoundingClientRect().left - 20, innerHeight / 2)?.closest('.detail-panel-overlay') }));
+    await page.click('#notif-panel-full-btn').catch(() => {});
+    await settle(400);
+    bell.full = await page.evaluate(() => ({ hash: location.hash, open: document.getElementById('notif-panel-overlay').classList.contains('open') }));
+    check('notifications: the bell opens a panel beside the page with only the new ones, the earlier ones on request; maximize opens the page',
+        bell.first === 'new1,new2' && bell.earlier && bell.read === 1 && bell.all === 'new1,new2,old1,old2'
+        && bell.page.hash === '#/social' && bell.page.modal === null && bell.page.free
+        && bell.full.hash === '#/notifications' && !bell.full.open, bell);
+    await page.unroute('https://graphql.anilist.co/**', panelNotes);
+
     // Social → Friends → Requests
     await go('#/social');
     await page.click('#tab-friends');
