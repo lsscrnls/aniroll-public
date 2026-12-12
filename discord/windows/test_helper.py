@@ -95,6 +95,41 @@ class Update(unittest.TestCase):
             with self.subTest(h=h, py=py):
                 self.assertEqual(helper.wanted(h, py), want)
 
+    def test_python_goes_next_to_the_old_one(self):
+        # An install as install.ps1 leaves it, then update.json with a newer Python: staged, the browsers sent to
+        # helper.bat, and once that Python runs the old one is gone (python.exe stands in for the whole folder)
+        import hashlib
+        import io
+        import sysconfig
+        import zipfile
+        from unittest import mock
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as z:
+            z.writestr('python.exe', 'new')
+        data = buf.getvalue()
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, 'python'))
+            open(os.path.join(d, 'python', 'python.exe'), 'w').close()
+            open(os.path.join(d, 'aniroll-discord.bat'), 'wb').write(b'@"%~dp0python\\python.exe" -I -u "%~dp0helper.py" %*\r\n')
+            for b in ('chrome', 'firefox'):
+                json.dump({'name': 'app.aniroll.discord', 'path': os.path.join(d, 'aniroll-discord.bat')}, open(os.path.join(d, b + '.json'), 'w'))
+            h = {'python': '9.0.0', 'python_embed': {'amd64': hashlib.sha256(data).hexdigest()}}
+            with mock.patch.object(helper, 'HERE', d), mock.patch.object(sysconfig, 'get_platform', lambda: 'win-amd64'), \
+                    mock.patch.object(helper, '_fetch', lambda url, limit: data):
+                helper.update_python({**h, 'python_embed': {'amd64': '0' * 64}})  # not the file it should be
+                self.assertFalse(os.path.exists(os.path.join(d, 'python-9.0.0')))
+                helper.update_python(h)
+                self.assertEqual(open(os.path.join(d, 'python-9.0.0', 'python.exe')).read(), 'new')
+                self.assertEqual(open(os.path.join(d, 'python.txt')).read(), 'python-9.0.0')
+                for b in ('chrome', 'firefox'):
+                    self.assertEqual(json.load(open(os.path.join(d, b + '.json')))['path'], os.path.join(d, 'helper.bat'))
+                helper.tidy()  # still the old Python: nothing goes
+                self.assertTrue(os.path.isdir(os.path.join(d, 'python')))
+                with mock.patch.object(sys, 'executable', os.path.join(d, 'python-9.0.0', 'python.exe')):
+                    helper.tidy()
+                self.assertEqual(sorted(os.listdir(d)), ['aniroll-discord.bat', 'chrome.json', 'firefox.json', 'helper.bat', 'python-9.0.0', 'python.txt'])
+                self.assertEqual(open(os.path.join(d, 'aniroll-discord.bat'), 'rb').read(), b'@call "%~dp0helper.bat" %*\r\n')
+
 
 class Host(unittest.TestCase):
     def test_browser_to_discord(self):

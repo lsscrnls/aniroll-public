@@ -6,17 +6,22 @@ in place and tells the browsers about aniroll-discord.bat, which starts this. On
 Started by a browser (native messaging) it reads what AniRoll is doing and passes it to the Discord app.
 """
 import hashlib
+import io
 import json
 import os
 import platform
 import queue
+import re
+import shutil
 import struct
 import sys
+import sysconfig
 import threading
 import time
 import urllib.request
+import zipfile
 
-VERSION = '1.1.5'
+VERSION = '1.1.6'
 CLIENT_ID = '1558496660953501827'
 # Discord takes five updates in twenty seconds; one every five keeps clear of that, and in between
 # only the newest one counts
@@ -339,7 +344,8 @@ def run_host(stdin=None, connect=Discord):
 # ===== Updating itself (as discord/helper/update.go) =====
 # When turned on, each start by a browser asks aniroll.app for the newest helper.py and, when it is newer,
 # puts it in place; the next start runs it. update.json only counts with a valid signature from
-# discord/build.sh (the key stays on the build computer). Python itself is only renewed by install.ps1.
+# discord/build.sh (the key stays on the build computer). A newer Python goes next to the running one and runs from
+# the start after (update_python).
 
 UPDATE_BASE = 'https://aniroll.app/downloads/discord'
 UPDATE_KEY = 'KQq/4EjU2jq2ZFoMGDUq/906uoMOCJEMQnBJsfesTC0='
@@ -472,17 +478,82 @@ def self_update():
         if not ed25519_ok(base64.b64decode(UPDATE_KEY), body, sig):
             return
         h = json.loads(body).get('helpers', {}).get('windows', {})
-        if not wanted(h):
+        if not isinstance(h, dict):
             return
-        code = _fetch(UPDATE_BASE + '/helper.py', 1 << 20)
-        if hashlib.sha256(code).hexdigest() != h.get('sha256'):
-            return
-        tmp = os.path.join(HERE, 'helper.py.new')
-        with open(tmp, 'wb') as f:
-            f.write(code)
-        os.replace(tmp, os.path.join(HERE, 'helper.py'))
-        staged[0] = str(h.get('version', ''))[:20]
+        if wanted(h):
+            code = _fetch(UPDATE_BASE + '/helper.py', 1 << 20)
+            if hashlib.sha256(code).hexdigest() == h.get('sha256'):
+                _write(os.path.join(HERE, 'helper.py'), code)
+                staged[0] = str(h.get('version', ''))[:20]
+        update_python(h)
     except Exception:  # noqa: BLE001 — offline, server away: next time
+        pass
+
+
+def _write(path, data):
+    tmp = path + '.new'
+    with open(tmp, 'wb') as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+# Starts the Python python.txt names (install.ps1's aniroll-discord.bat names python\ itself). Never rewritten:
+# cmd reads a .bat while it runs it.
+LAUNCHER = b'@set /p PY=<"%~dp0python.txt"\r\n@"%~dp0%PY%\\python.exe" -I -u "%~dp0helper.py" %*\r\n'
+EMBED = 'https://www.python.org/ftp/python/{0}/python-{0}-embed-{1}.zip'
+
+
+def update_python(h):
+    """The Python of update.json in python-<version>\\ when it is newer than this one, and the browsers pointed at
+    helper.bat, which starts it from the next start on: a running Python cannot replace its own files"""
+    v = str(h.get('python', ''))
+    arch = sysconfig.get_platform().removeprefix('win-')  # amd64 or arm64; elsewhere nothing matches
+    sha = (h.get('python_embed') or {}).get(arch)
+    if not re.fullmatch(r'\d+\.\d+\.\d+', v) or not sha or not newer(v, platform.python_version()):
+        return
+    name = 'python-' + v
+    dest = os.path.join(HERE, name)
+    if not os.path.isfile(os.path.join(dest, 'python.exe')):
+        data = _fetch(EMBED.format(v, arch), 64 << 20)
+        if hashlib.sha256(data).hexdigest() != sha:
+            return
+        tmp = dest + '.new'
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(dest, ignore_errors=True)
+        zipfile.ZipFile(io.BytesIO(data)).extractall(tmp)
+        os.replace(tmp, dest)
+    _write(os.path.join(HERE, 'helper.bat'), LAUNCHER)
+    _write(os.path.join(HERE, 'python.txt'), name.encode())
+    for b in ('chrome', 'firefox'):
+        path = os.path.join(HERE, b + '.json')
+        with open(path, encoding='utf-8') as f:
+            m = json.load(f)
+        m['path'] = os.path.join(HERE, 'helper.bat')
+        _write(path, json.dumps(m, indent=4).encode())
+
+
+def tidy():
+    """Once the Python of python.txt runs: the older ones away (one still in use by another browser's helper: next
+    time), and aniroll-discord.bat, the line for auto-update on/off, on to helper.bat"""
+    try:
+        with open(os.path.join(HERE, 'python.txt'), encoding='ascii') as f:
+            now = f.read().strip()
+    except OSError:
+        return
+    if os.path.basename(os.path.dirname(sys.executable)) != now:
+        return
+    for d in os.listdir(HERE):
+        if (d == 'python' or d.startswith('python-')) and d != now and os.path.isdir(os.path.join(HERE, d)):
+            shutil.rmtree(os.path.join(HERE, d), ignore_errors=True)
+    # Shorter than the line it replaces: a helper still running from the old .bat ends at its close, not in new text
+    bat = os.path.join(HERE, 'aniroll-discord.bat')
+    line = b'@call "%~dp0helper.bat" %*\r\n'
+    try:
+        with open(bat, 'rb') as f:
+            if f.read() == line:
+                return
+        _write(bat, line)
+    except OSError:
         pass
 
 
@@ -490,7 +561,7 @@ if __name__ == '__main__':
     # Chrome & co. pass the extension's origin (chrome-extension://…/), Firefox the path of the host manifest
     # and the extension id. Started any other way there is nothing to do: install.ps1 sets it up.
     if any(a.startswith('chrome-extension://') or a.endswith('.json') for a in sys.argv[1:]):
-        threading.Thread(target=self_update, daemon=True).start()
+        threading.Thread(target=lambda: (tidy(), self_update()), daemon=True).start()
         run_host()
     elif sys.argv[1:2] == ['auto-update']:
         sys.exit(set_auto_update(''.join(sys.argv[2:])))

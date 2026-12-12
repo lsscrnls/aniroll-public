@@ -8,7 +8,7 @@ import { prefersReducedMotion } from './animations.js';
 import { accountState, saveAccountState } from './accountstate.js';
 
 // The version people see; scripts/release.sh counts it up (caches are busted by scripts/fingerprint.js)
-export const RELEASE = '2.0.0.23';
+export const RELEASE = '2.0.0.24';
 const SEEN_KEY = 'aniroll_seen_changes';
 // Set when a new browser was marked up to date by itself: the account's own answer replaces it
 const AUTO_KEY = 'aniroll_seen_auto';
@@ -21,6 +21,14 @@ const AUTO_KEY = 'aniroll_seen_auto';
 // its offset) stays hidden until then: what is live already can be announced at a set time. A later release of the
 // day counts (its id) only once one of its items shows.
 const CHANGES = [
+    {
+        id: '2026-12-12',
+        title: 'Discord helpers on the newest Go and Python',
+        items: [
+            'The helper for <strong>AniRoll for Discord</strong> on Linux and macOS is built with the newest Go release. It updates by itself.',
+            'On Windows the helper for <strong>AniRoll for Discord</strong> now brings its Python up to date too, by itself, when updating by itself is on.',
+        ],
+    },
     {
         id: '2026-12-03',
         title: 'Notifications beside the page',

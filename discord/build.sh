@@ -19,7 +19,7 @@ page_ext=$(grep -oE "EXTENSION_LATEST = '[0-9.]+'" js/presence.js | grep -oE '[0
 [ "$ext_v" = "$page_ext" ] || { echo "extension is $ext_v but js/presence.js EXTENSION_LATEST is $page_ext" >&2; exit 1; }
 if [ -f "$stamp" ] && [ -z "$(find discord -newer "$stamp" -type f | head -1)" ]; then echo "discord: up to date"; exit 0; fi
 # Go that builds the helpers; the server compares it with go.dev once a day (api/sources.js)
-GO_V=1.27.4
+GO_V=1.27.5
 mkdir -p "$out"
 docker run --rm -v "$PWD/discord/helper:/src:ro" -v "$PWD/$out:/out" -w /src -e CGO_ENABLED=0 -e GOFLAGS=-trimpath golang:$GO_V-alpine sh -c '
     set -e
@@ -37,10 +37,10 @@ rm -f "$out/aniroll-discord-windows.exe" "$out/aniroll-discord-uninstall.exe"  #
 python3 - "$out" <<'PY'
 import hashlib, io, sys, urllib.request, zipfile
 out = sys.argv[1]
-PY_V = '3.15.2'
+PY_V = '3.15.3'
 EMBED = {  # python.org/ftp/python/<version>/python-<version>-embed-<arch>.zip
-    'amd64': ('aniroll-discord-windows.zip', 'd012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62'),
-    'arm64': ('aniroll-discord-windows-arm64.zip', '089eae5e8aba8284c2ce59df008c1dc915af46fd9e8b1227e3a7f315211567c9'),
+    'amd64': ('aniroll-discord-windows.zip', '7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50'),
+    'arm64': ('aniroll-discord-windows-arm64.zip', '6f31ac98574250e30522ca0e09fce5b1489ac89857b84091c0ec7955afee87d2'),
 }
 script = open('discord/windows/install.ps1', encoding='utf-8').read()
 for arch, (name, want) in EMBED.items():
@@ -71,10 +71,14 @@ out, go_v, win_v, toolchain = sys.argv[1:]
 sha = lambda f: hashlib.sha256(open(f'{out}/{f}', 'rb').read()).hexdigest()
 helpers = {p: {'version': go_v, 'sha256': sha(f'aniroll-discord-{p}'), 'go': toolchain}
            for p in ('linux-amd64', 'linux-arm64', 'macos-arm64', 'macos-amd64')}
-py_v = re.search(r"PY_V = '([0-9.]+)'", open('discord/build.sh').read()).group(1)  # the Python in the zips
+build = open('discord/build.sh').read()
+py_v = re.search(r"PY_V = '([0-9.]+)'", build).group(1)  # the Python in the zips
+# python.org's embeddable zip per processor: helpers from 1.1.6 on fetch it themselves when it is newer than theirs
+embed = dict(re.findall(r"'(amd64|arm64)': \('[^']+', '([0-9a-f]{64})'\)", build))
 # "python": the Python in the zips, which helpers up to 1.1.3 want exactly; from 1.1.4 on "python_min" counts,
 # the oldest Python helper.py runs on (the first one shipped, so every install so far takes it)
-helpers['windows'] = {'version': win_v, 'sha256': sha('helper.py'), 'python': py_v, 'python_min': '3.14'}
+helpers['windows'] = {'version': win_v, 'sha256': sha('helper.py'), 'python': py_v, 'python_min': '3.14',
+                      'python_embed': embed}
 open(f'{out}/update.json', 'w').write(json.dumps({'helpers': helpers}, indent=1) + '\n')
 PY
 openssl pkeyutl -sign -inkey "$sign_key" -rawin -in "$out/update.json" | base64 -w0 > "$out/update.sig"

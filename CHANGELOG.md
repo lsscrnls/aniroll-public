@@ -1,6 +1,11 @@
 # Changelog
 
-What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.0.23.
+What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.0.24.
+
+## 12 December 2026 – Discord helpers on the newest Go and Python
+
+- The helper for **AniRoll for Discord** on Linux and macOS is built with the newest Go release. It updates by itself.
+- On Windows the helper for **AniRoll for Discord** now brings its Python up to date too, by itself, when updating by itself is on.
 
 ## 3 December 2026 – Notifications beside the page
 
