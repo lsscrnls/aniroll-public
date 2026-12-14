@@ -122,14 +122,17 @@
     & .notif-more { border-radius: 999px; }
 
     /* ---------- what's new ---------- */
+    /* Page only: the one-time notice reuses .whatsnew inside a modal and keeps the modal surface */
     & .whatsnew-page { max-width: 980px; margin: 0 auto; }
-    & .whatsnew-release, & .whatsnew-release.box, & .whatsnew { background: transparent; border: 0; box-shadow: none; padding: 0; }
-    & .whatsnew-entry {
+    /* The title's tight tracking is inherited as a fixed length and squeezes the small release label */
+    & .whatsnew-release { letter-spacing: normal; }
+    & .whatsnew-page :is(.whatsnew-release, .whatsnew) { background: transparent; border: 0; box-shadow: none; padding: 0; }
+    & .whatsnew-page .whatsnew-entry {
         background: var(--lc-tile); border-radius: var(--lc-r-lg); padding: 24px 26px; margin: 0 0 12px; border: 0;
         transition: transform .5s var(--lc-spring), background-color .2s;
     }
-    & .whatsnew-entry + .whatsnew-entry { margin-top: 0; padding-top: 24px; border-top: 0; }
-    & .whatsnew-entry:hover { background: var(--lc-tile-hi); transform: translateY(-2px); }
+    & .whatsnew-page .whatsnew-entry + .whatsnew-entry { margin-top: 0; padding-top: 24px; border-top: 0; }
+    & .whatsnew-page .whatsnew-entry:hover { background: var(--lc-tile-hi); transform: translateY(-2px); }
     & .whatsnew-date { color: var(--md-primary); font-weight: 700; }
     & .whatsnew-title { font-weight: 800; letter-spacing: -0.03em; }
     & .whatsnew-tab { border-radius: 999px; }
@@ -159,7 +162,7 @@
         & .settings-card { padding: 18px; border-radius: var(--lc-r-md); }
         & .settings-panel:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
         & .studio-page .staff-head { padding: 16px; }
-        & .whatsnew-entry { padding: 18px; border-radius: var(--lc-r-md); }
+        & .whatsnew-page .whatsnew-entry { padding: 18px; border-radius: var(--lc-r-md); }
         & .notif-item { padding: 12px 14px; border-radius: var(--lc-r-md); }
         & .empty-state { padding: 40px 18px; border-radius: var(--lc-r-lg); }
     }

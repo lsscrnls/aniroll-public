@@ -137,7 +137,12 @@
     & .calendar-week > * { background: var(--lc-tile); border: 0; box-shadow: none; border-radius: var(--lc-r-lg); }
     & .calendar-week-head { margin-bottom: 8px; }
     & .calendar-week-name { font-weight: 800; letter-spacing: -0.02em; text-transform: none; color: var(--lc-ink-2); }
-    & .calendar-week-count { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 999px; font-weight: 800; }
+    & .calendar-week-count {
+        display: inline-block; padding: 1px 8px; margin-top: 3px;
+        background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 999px; font-weight: 800;
+    }
+    /* !important: the base m3 rule for today is !important too, and the tile background above hid it */
+    & .calendar-week-day.today { background: color-mix(in srgb, var(--md-primary) 12%, var(--lc-tile)) !important; }
     & .calendar-week-empty { color: var(--lc-ink-2); opacity: .7; }
     & .calendar-week-ep {
         background: var(--md-surface-container-high); border-radius: var(--lc-r-sm); border: 0; box-shadow: none;

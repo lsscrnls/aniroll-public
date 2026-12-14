@@ -8,7 +8,7 @@ import { prefersReducedMotion } from './animations.js';
 import { accountState, saveAccountState } from './accountstate.js';
 
 // The version people see; scripts/release.sh counts it up (caches are busted by scripts/fingerprint.js)
-export const RELEASE = '2.0.1';
+export const RELEASE = '2.0.1.1';
 const SEEN_KEY = 'aniroll_seen_changes';
 // Set when a new browser was marked up to date by itself: the account's own answer replaces it
 const AUTO_KEY = 'aniroll_seen_auto';
@@ -21,6 +21,15 @@ const AUTO_KEY = 'aniroll_seen_auto';
 // its offset) stays hidden until then: what is live already can be announced at a set time. A later release of the
 // day counts (its id) only once one of its items shows.
 const CHANGES = [
+    {
+        id: '2026-12-15',
+        title: 'Small fixes and touchups',
+        items: [
+            'The <strong>What\'s new</strong> pop-up has its own background again, and its text and button stay inside it.',
+            'On the What\'s new page the version next to the title is readable again.',
+            'In the calendar week, today stands out from the other days, also in dark mode, and the episode counts have room to breathe.',
+        ],
+    },
     {
         id: '2026-12-14',
         title: 'A new look: dock, tiles and softer motion',

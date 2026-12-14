@@ -1,6 +1,12 @@
 # Changelog
 
-What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.1.
+What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.1.1.
+
+## 15 December 2026 – Small fixes and touchups
+
+- The **What's new** pop-up has its own background again, and its text and button stay inside it.
+- On the What's new page the version next to the title is readable again.
+- In the calendar week, today stands out from the other days, also in dark mode, and the episode counts have room to breathe.
 
 ## 14 December 2026 – A new look: dock, tiles and softer motion
 
