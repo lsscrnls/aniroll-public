@@ -1,6 +1,15 @@
 # Changelog
 
-What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.0.24.
+What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.1.
+
+## 14 December 2026 – A new look: dock, tiles and softer motion
+
+- The tabs now sit in a **floating dock** at the bottom of the screen, on the computer and on the phone. The top bar keeps search, notifications and your account.
+- Pages are made of flat, rounded tiles with bolder headlines. Cards, buttons and tabs settle with a small spring when you point at them or press them.
+- Details and notifications open as floating windows that glide in from the side.
+- Rows of shows and the page itself stretch a little when you scroll past their end, and spring back.
+- The Watch Party and Compare buttons stay a quiet circle and widen to show their name, instead of blinking.
+- Roll shows its pick in readable colours on every palette.
 
 ## 12 December 2026 – Discord helpers on the newest Go and Python
 

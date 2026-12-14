@@ -1,0 +1,225 @@
+/* Lucid: browse pages (Discover/Search, My List, Season, Calendar, Shelf, Roll).
+   Flat tonal tiles, big radii, heavy tight type, spring motion. Colour only through --md-* tokens. */
+
+:root[data-design="m3"][data-lucid] {
+
+    /* ---------- Shared: headings, discover width, fields, segmented controls ---------- */
+    & .discover-page { width: auto; margin-left: 0; }
+    & .page-enter > .section-title,
+    & .page-enter > div > .section-title,
+    & .discover-page > .section-title,
+    & .roll-head .section-title,
+    & .shelf-page .page-title {
+        font-size: clamp(2.25rem, 5vw, 3.75rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1;
+        margin-bottom: 16px;
+    }
+    & .roll-sub, & .shelf-page .settings-hint { color: var(--lc-ink-2); font-size: 1rem; letter-spacing: -0.005em; }
+
+    & .glass-input, & .glass-select {
+        height: 48px; border: 0; border-radius: 999px; padding: 0 20px;
+        background: var(--md-surface-container-highest); color: var(--lc-ink); box-shadow: none;
+        -webkit-backdrop-filter: none; backdrop-filter: none; font-weight: 500;
+        transition: background-color .2s, box-shadow .3s var(--lc-spring);
+    }
+    & .glass-input::placeholder { color: var(--lc-ink-2); }
+    & .glass-input:focus, & .glass-select:focus {
+        outline: none; background: var(--md-surface-container-high);
+        box-shadow: inset 0 0 0 2px var(--md-primary);
+    }
+
+    /* segmented pills: Anime/Manga, Browse/Season/Calendar, list statuses, calendar views */
+    & .tab-group, & .page-switch, & .list-controls, & .calendar-views, & .roll-segment, & .calendar-filters {
+        display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px;
+        background: var(--lc-tile-hi); border: 0; border-radius: 999px; box-shadow: none;
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    & .tab-btn, & .list-tab, & .roll-segment button, & .calendar-views button {
+        border: 0; border-radius: 999px; padding: 0 20px; height: 40px; min-height: 40px;
+        display: inline-flex; align-items: center; gap: 6px;
+        background: transparent; color: var(--lc-ink-2); font-weight: 650; font-size: .9375rem; letter-spacing: -0.005em;
+        box-shadow: none; text-decoration: none; cursor: pointer;
+        transition: background-color .2s, color .2s, border-radius .4s var(--lc-spring), transform .4s var(--lc-spring), padding .4s var(--lc-spring);
+    }
+    & .tab-btn:hover, & .list-tab:hover, & .roll-segment button:hover, & .calendar-views button:hover {
+        background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); color: var(--lc-ink);
+    }
+    & .tab-btn:active, & .list-tab:active, & .roll-segment button:active { transform: scale(.92); border-radius: 14px; }
+    & .tab-btn.active, & .list-tab.active, & .roll-segment button.active, & .roll-segment .active,
+    & .roll-segment [aria-pressed="true"], & .calendar-views .active, & .calendar-views [aria-pressed="true"] {
+        background: var(--md-primary); color: var(--md-on-primary);
+    }
+    & .list-controls, & .tab-group, & .page-switch, & .calendar-views { filter: none; }
+    & .list-tab small { opacity: .75 !important; font-weight: 700; }
+
+    & .page-switch { margin-bottom: 24px; }
+    & .discover-page > .tab-group { margin-bottom: 16px; }
+    & .filter-row {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 16px; padding: 12px;
+        background: var(--lc-tile); border-radius: var(--lc-r-lg); box-shadow: none;
+    }
+    & .filter-row .glass-input { flex: 1 1 240px; }
+
+    /* chips */
+    & .genre-chip, & .list-chip {
+        height: 36px; padding: 0 16px; display: inline-flex; align-items: center; border: 0;
+        border-radius: 999px; background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+        font-size: .875rem; font-weight: 650; box-shadow: none; text-decoration: none; cursor: pointer;
+        transition: background-color .2s, transform .4s var(--lc-spring), border-radius .4s var(--lc-spring);
+    }
+    & .list-chip { background: var(--md-surface-container-high); color: var(--lc-ink-2); }
+    & .genre-chip:hover, & .list-chip:hover { transform: translateY(-2px) scale(1.04); }
+    & .genre-chip:active, & .list-chip:active { transform: scale(.92); border-radius: 12px; }
+    & .genre-chip.active, & .list-chip.active, & .list-chip[aria-pressed="true"] { background: var(--md-primary); color: var(--md-on-primary); }
+    & .genre-chips { gap: 8px; }
+    & .taste-chips-label { color: var(--lc-ink-2); font-weight: 650; font-size: .875rem; }
+    & .list-formats { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    & .empty-state { background: var(--lc-tile-lo); border-radius: var(--lc-r-xl); padding: 48px 24px; }
+    & .empty-state-text { font-weight: 800; letter-spacing: -0.03em; font-size: 1.375rem; }
+    & .empty-state-icon { border-radius: var(--lc-r-md); }
+
+    /* cover grids */
+    & .media-grid { gap: 16px; }
+    & .media-card-title { font-weight: 700; letter-spacing: -0.015em; }
+
+    /* ---------- My List ---------- */
+    & .list-controls { margin: 0 0 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+    & .list-controls::-webkit-scrollbar { display: none; }
+    & .list-controls .list-tab { flex: none; }
+    & .list-toolbar {
+        background: var(--lc-tile); border: 0; box-shadow: none; border-radius: var(--lc-r-lg);
+        padding: 10px; gap: 10px; -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    & .list-search { background: var(--md-surface-container-highest); }
+    & .list-view-toggle { background: var(--md-surface-container-highest); border-radius: 999px; padding: 4px; }
+    & .list-export { color: var(--md-primary); font-weight: 650; padding: 0 12px; }
+    & .list-grid { gap: 16px; }
+    & .list-card { border-radius: var(--lc-r-md); overflow: hidden; }
+    & .list-card:hover { border-radius: var(--lc-r-lg); }
+    & .list-card .media-card-title { font-size: .9375rem; line-height: 1.2; }
+    & .behind-badge { border-radius: 999px; font-weight: 700; }
+    & .progress-btn { border-radius: 999px; transition: transform .4s var(--lc-spring); }
+    & .progress-btn:active { transform: scale(.82); }
+    & .list-entry {
+        background: var(--lc-tile); border-radius: var(--lc-r-md); border: 0; box-shadow: none; padding: 10px 16px 10px 10px; gap: 16px;
+        transition: transform .4s var(--lc-spring), background-color .2s, border-radius .4s var(--lc-spring);
+    }
+    & .list-entry:hover { background: var(--lc-tile-hi); transform: translateX(4px); border-radius: var(--lc-r-lg); }
+    & .list-entry-img { border-radius: var(--lc-r-sm); }
+    & .list-entry-title { font-weight: 700; letter-spacing: -0.02em; }
+    & .list-entry-score { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: 999px; font-weight: 800; }
+    & .list-elsewhere { background: var(--lc-tile-lo); border-radius: var(--lc-r-lg); }
+    & .compare-summary, & .compare-row { background: var(--lc-tile); border-radius: var(--lc-r-md); box-shadow: none; border: 0; }
+
+    /* ---------- Season ---------- */
+    & .season-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+    & .season-controls .season-label {
+        display: inline-flex; align-items: center; justify-content: center; min-width: 200px; height: 52px; padding: 0 24px;
+        background: var(--md-primary-container); color: var(--md-on-primary-container); border-radius: 999px;
+        font-size: 1.25rem; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap;
+    }
+    & .season-nav-btn {
+        width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--lc-tile-hi); color: var(--lc-ink);
+        box-shadow: none; display: inline-flex; align-items: center; justify-content: center;
+        transition: transform .4s var(--lc-spring), border-radius .4s var(--lc-spring), background-color .2s;
+    }
+    & .season-nav-btn:hover { background: var(--md-secondary-container); transform: scale(1.08); }
+    & .season-nav-btn:active { transform: scale(.88); border-radius: 16px; }
+    & .season-formats { margin-bottom: 24px; }
+    & .season-more { margin-top: 24px; }
+
+    /* ---------- Calendar ---------- */
+    & .calendar-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
+    & .calendar-controls .season-label {
+        font-size: 1.5rem; font-weight: 800; letter-spacing: -0.04em; padding: 0 12px; min-width: 0; background: none; color: var(--lc-ink); height: auto;
+    }
+    & .calendar-week { gap: 10px; }
+    & .calendar-week > * { background: var(--lc-tile); border: 0; box-shadow: none; border-radius: var(--lc-r-lg); }
+    & .calendar-week-head { margin-bottom: 8px; }
+    & .calendar-week-name { font-weight: 800; letter-spacing: -0.02em; text-transform: none; color: var(--lc-ink-2); }
+    & .calendar-week-count { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 999px; font-weight: 800; }
+    & .calendar-week-empty { color: var(--lc-ink-2); opacity: .7; }
+    & .calendar-week-ep {
+        background: var(--md-surface-container-high); border-radius: var(--lc-r-sm); border: 0; box-shadow: none;
+        transition: transform .4s var(--lc-spring), border-radius .4s var(--lc-spring), background-color .2s;
+    }
+    & .calendar-week-ep:hover { transform: translateY(-3px) scale(1.02); border-radius: var(--lc-r-md); background: var(--md-surface-container-highest); }
+    & .calendar-week-title { font-weight: 700; letter-spacing: -0.015em; }
+    & .calendar-week-time, & .calendar-week-meta { color: var(--lc-ink-2); }
+    & .calendar-grid { gap: 6px; background: none; border: 0; }
+    & .calendar-header-cell { font-weight: 800; letter-spacing: -0.01em; color: var(--lc-ink-2); }
+    & .calendar-cell { background: var(--lc-tile); border: 0; border-radius: var(--lc-r-md); box-shadow: none; }
+    & .calendar-cell.other-month { background: var(--lc-tile-lo); opacity: .55; }
+    & .calendar-entry-title { font-weight: 650; }
+    & .schedule-day { font-weight: 800; letter-spacing: -0.03em; }
+    & .schedule-onlist { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border-radius: 999px; }
+
+    /* ---------- Roll ---------- */
+    & .roll-head { margin-bottom: 20px; }
+    & .roll-stage {
+        background: var(--md-primary-container) none; color: var(--md-on-primary-container); border: 0; box-shadow: none;
+        border-radius: var(--lc-r-xl); padding: clamp(20px, 3vw, 40px); gap: clamp(20px, 4vw, 48px);
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    & .roll-stage { background-image: none; }
+    /* The app's dark scrim sits over the stage and swallowed the (dark-on-light) text: hide it, force readable colours */
+    & .roll-stage::before, & .roll-stage::after { display: none; }
+    & .roll-stage .roll-result, & .roll-stage .roll-result-title, & .roll-stage .roll-result-kicker,
+    & .roll-stage .roll-result-meta, & .roll-stage .roll-result-because, & .roll-stage .roll-result-friends,
+    & .roll-stage .roll-friends-text, & .roll-stage .roll-count { color: var(--md-on-primary-container); opacity: 1; }
+    & .roll-stage .roll-result-title { color: var(--md-on-primary-container); text-shadow: none; }
+    & .roll-stage .roll-result-kicker { background: color-mix(in srgb, var(--md-on-primary-container) 14%, transparent); }
+    & .roll-stage .glass-btn-primary { background: var(--md-on-primary-container); color: var(--md-primary-container); }
+    & .roll-stage .glass-btn-secondary { background: color-mix(in srgb, var(--md-on-primary-container) 14%, transparent); color: var(--md-on-primary-container); }
+    & .roll-stage .roll-btn { background: var(--md-on-primary-container); color: var(--md-primary-container); }
+    & .roll-window { border-radius: var(--lc-r-lg); box-shadow: none; background: var(--md-surface-container-highest); }
+    & .roll-placeholder { color: var(--md-on-surface-variant); }
+    & .roll-count { color: var(--md-on-primary-container); opacity: .8; font-weight: 650; }
+    & .roll-btn { width: 100%; height: 56px; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.01em;
+        background: var(--md-primary); color: var(--md-on-primary); box-shadow: none;
+        transition: transform .4s var(--lc-spring), border-radius .4s var(--lc-spring); }
+    & .roll-btn:hover { transform: scale(1.04); }
+    & .roll-btn:active { transform: scale(.92); border-radius: 20px; }
+    & .roll-stage .m3-hero-glow { display: none; }
+    & .roll-result-kicker { font-weight: 700; letter-spacing: 0; }
+    & .roll-result-title { font-size: clamp(1.75rem, 3.6vw, 3rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.02; }
+    & .roll-result-meta, & .roll-result-because { color: var(--md-on-primary-container); opacity: .85; }
+    & .roll-result .genre-chip { background: color-mix(in srgb, var(--md-on-primary-container) 14%, transparent); color: var(--md-on-primary-container); }
+    & .roll-result .glass-btn-secondary { background: color-mix(in srgb, var(--md-on-primary-container) 12%, transparent); color: var(--md-on-primary-container); border: 0; }
+    & .roll-sticker { background: var(--md-tertiary); color: var(--md-on-tertiary); border-radius: 999px; box-shadow: none; font-weight: 800; }
+    & .roll-filters {
+        background: var(--lc-tile); border: 0; border-radius: var(--lc-r-xl); box-shadow: none; margin-top: 16px;
+        padding: clamp(20px, 3vw, 32px); -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    & .roll-filter-label { font-weight: 800; letter-spacing: -0.02em; font-size: 1rem; color: var(--lc-ink); margin-bottom: 8px; }
+    & .roll-filter-hint { font-weight: 500; color: var(--lc-ink-2); letter-spacing: 0; }
+    & .roll-check { accent-color: var(--md-primary); }
+
+    /* ---------- Shelf ---------- */
+    & .shelf-grid { gap: 14px; }
+    & .shelf-grid > * { background: var(--lc-tile); border: 0; box-shadow: none; border-radius: var(--lc-r-lg);
+        transition: transform .4s var(--lc-spring), border-radius .4s var(--lc-spring), background-color .2s; }
+    & .shelf-grid > *:hover { transform: translateY(-5px) rotate(-1deg); border-radius: var(--lc-r-xl); background: var(--lc-tile-hi); }
+    & .shelf-name { font-weight: 800; letter-spacing: -0.03em; }
+    & .shelf-line, & .shelf-when { color: var(--lc-ink-2); }
+    & .shelf-rare, & .shelf-special { border-radius: 999px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+}
+
+@media (max-width: 768px) {
+    :root[data-design="m3"][data-lucid] {
+        & .page-switch, & .tab-group { max-width: 100%; }
+        & .page-switch { display: flex; }
+        & .page-switch .list-tab { flex: 1; justify-content: center; padding: 0 10px; }
+        & .filter-row .glass-input, & .filter-row .glass-select { flex: 1 1 100%; }
+        & .list-toolbar { border-radius: var(--lc-r-md); }
+        & .season-controls .season-label { min-width: 0; flex: 1; font-size: 1.125rem; white-space: nowrap; padding: 0 12px; }
+        & .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        & .calendar-controls { gap: 8px; }
+        & .calendar-week { grid-template-columns: 1fr; }
+        & .roll-stage { border-radius: var(--lc-r-lg); flex-direction: column; align-items: stretch; }
+        & .roll-filters { border-radius: var(--lc-r-lg); }
+        & .roll-segment { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+        & .roll-segment button { flex: none; padding: 0 14px; }
+        & .media-grid { gap: 12px; }
+    }
+}

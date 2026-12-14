@@ -1,0 +1,136 @@
+/* Lucid look: a desktop-style layer on top of the M3 tokens.
+   Everything is scoped by [data-lucid] on <html>; remove that attribute (or delete this folder) and the app is untouched.
+   Rule: only M3 tokens (--md-*) for colour, so the wallpaper/show palette keeps working. */
+
+@layer lucid-base;
+:root[data-design="m3"][data-lucid] {
+    --lc-r-xs: 12px; --lc-r-sm: 16px; --lc-r-md: 24px; --lc-r-lg: 32px; --lc-r-xl: 44px;
+    --lc-gap: 16px;
+    --lc-tile: var(--md-surface-container);
+    --lc-tile-hi: var(--md-surface-container-high);
+    --lc-tile-lo: var(--md-surface-container-low);
+    --lc-ink: var(--md-on-surface);
+    --lc-ink-2: var(--md-on-surface-variant);
+    --lc-spring: var(--m3-bouncy);
+    --lc-dock-h: 76px;
+    --lc-bar-h: 64px;
+    --md-rail: 0px;
+    --nav-height: var(--lc-bar-h);
+    --content-max: 1360px;
+
+    /* The desktop: flat surface with a soft palette glow, no wallpaper image */
+    background: var(--md-surface);
+
+    & body { background:
+        radial-gradient(900px 600px at 8% -8%, color-mix(in srgb, var(--md-primary) 14%, transparent), transparent 70%),
+        radial-gradient(800px 560px at 100% 105%, color-mix(in srgb, var(--md-tertiary) 12%, transparent), transparent 70%),
+        var(--md-surface); }
+    & .m3-wall { display: none; }
+
+    /* ---------- Top: status strip ---------- */
+    & .glass-nav { top: 12px; height: auto; }
+    & .glass-nav::before { display: none; }
+    & .nav-inner { max-width: var(--content-max); margin: 0 auto; padding: 0 var(--gutter, 24px); gap: 12px; height: 56px; }
+    & .nav-logo, & .nav-actions, & .lc-clock {
+        height: 52px; border-radius: 999px; background: var(--lc-tile-hi); box-shadow: none;
+        -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+    & .nav-logo { padding: 0 22px 0 8px; }
+    & .nav-logo .logo-text { font-weight: 800; letter-spacing: -0.04em; font-size: 1.25rem; }
+    & .nav-actions { display: flex; align-items: center; padding: 0 6px; gap: 2px; margin-left: 0; }
+    & .m3-searchbar { width: 300px; height: 40px; padding: 0 16px; justify-content: flex-start; gap: 10px; overflow: hidden; background: var(--md-surface-container-highest); margin-right: 4px; }
+    & .m3-searchbar .m3-search-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .875rem; color: var(--lc-ink-2); }
+    & .nav-icon-btn { color: var(--lc-ink-2); }
+    & .nav-actions .nav-icon-btn:not(.m3-searchbar) { width: 40px; height: 40px; }
+    & .m3-searchbar:hover { background: color-mix(in srgb, var(--md-primary) 14%, var(--md-surface-container-highest)); }
+    & .lc-spacer { flex: 1; }
+    & .lc-clock { display: inline-flex; align-items: center; gap: 12px; padding: 0 22px; color: var(--lc-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    & .lc-clock b { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.03em; }
+    & .lc-clock span { font-size: .8125rem; color: var(--lc-ink-2); line-height: 1.15; }
+
+    /* ---------- Bottom: the dock ---------- */
+    & .main-content { margin-left: auto; margin-right: auto; max-width: min(var(--content-max), 100vw);
+        padding: calc(var(--lc-bar-h) + 40px) var(--gutter, 24px) calc(var(--lc-dock-h) + 56px); }
+    & body.side-open .main-content { max-width: min(var(--content-max), calc(100vw - var(--side-w, 0px))); margin-left: auto; }
+    & .mobile-tabbar { display: flex; }
+}
+@media (min-width: 769px) {
+    :root[data-design="m3"][data-lucid] {
+        & .mobile-tabbar {
+            flex-direction: row; align-items: center; justify-content: center; gap: 6px;
+            top: auto; right: auto; bottom: 18px; left: 50%; width: auto; height: var(--lc-dock-h);
+            padding: 0 12px; transform: translateX(-50%);
+            border-radius: 999px; background: var(--lc-tile-hi); box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--md-shadow) 55%, transparent);
+            -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 60;
+        }
+        & .mobile-tab { flex: none; width: auto; min-width: 0; height: 56px; padding: 0 18px; gap: 10px; flex-direction: row;
+            border-radius: 999px; font-size: .9375rem; font-weight: 600; letter-spacing: 0;
+            transition: background-color .2s, padding .4s var(--lc-spring), border-radius .4s var(--lc-spring), transform .4s var(--lc-spring); }
+        & .mobile-tab::before { display: none; }
+        & .mobile-tab svg { margin: 0; }
+        & .mobile-tab:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); transform: translateY(-3px) scale(1.06); }
+        & .mobile-tab.active { background: var(--md-primary); color: var(--md-on-primary); padding: 0 24px; }
+        & .mobile-tab.active svg { color: var(--md-on-primary); }
+        & .mobile-tab:active { transform: scale(.94); border-radius: 20px; }
+        & .m3-rail-fab { margin: 0 6px 0 0; border-radius: 50%; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+        & .m3-rail-github { display: none; }
+    }
+}
+@media (max-width: 768px) {
+    :root[data-design="m3"][data-lucid] {
+        & .lc-clock { display: none; }
+        & .lc-spacer { flex: 1; }
+        & .nav-inner { gap: 8px; }
+        & .nav-actions { display: flex; flex: 0 0 auto; margin-left: auto; }
+        & .m3-searchbar { width: 40px; padding: 0; justify-content: center; margin-right: 0; background: none; }
+        & .m3-searchbar .m3-search-label { display: none; }
+        & .glass-nav { top: 8px; }
+        & .nav-inner { padding: 0 12px; }
+        & .main-content { padding: calc(var(--lc-bar-h) + 24px) 14px calc(var(--lc-dock-h) + 48px); }
+        & .mobile-tabbar { background: var(--lc-tile-hi); border-radius: 999px; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+        & .mobile-tab.active::before { background: var(--md-primary); }
+        & .mobile-tab.active svg { color: var(--md-on-primary); }
+    }
+}
+
+/* ---------- Shared tile language (pages build on these) ---------- */
+:root[data-design="m3"][data-lucid] {
+    & .lc-tile { background: var(--lc-tile); border-radius: var(--lc-r-lg); padding: 24px 28px; }
+    & .section-title, & h1.section-title, & h2.section-title { font-weight: 800; letter-spacing: -0.035em; }
+    & .glass-btn { border-radius: 999px; }
+    & .media-card { border-radius: var(--lc-r-md); box-shadow: none; }
+    & .media-card:hover { transform: translateY(-5px) scale(1.02); box-shadow: none; border-radius: var(--lc-r-lg); }
+    & .media-card:active { transform: scale(.96); }
+    & .toast-container { bottom: calc(var(--lc-dock-h) + 36px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    :root[data-design="m3"][data-lucid] * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* ---------- Floating action pills (Watch Party, Compare): a quiet circle that widens to show its label.
+   No pulsing, no tilt, no clip reveal: width and label ease out together, no overshoot. ---------- */
+:root[data-design="m3"][data-lucid] {
+    & :is(.wp-fab, .compare-fab) {
+        width: auto; height: 56px; min-width: 56px; padding: 0 16px; gap: 0;
+        flex-direction: row-reverse; justify-content: flex-start; align-items: center;
+        border-radius: 28px; overflow: hidden; clip-path: none; will-change: auto; animation: none;
+        background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); box-shadow: none;
+        transition: background-color .2s, transform .35s var(--m3-gentle), gap .45s var(--m3-gentle);
+    }
+    & :is(.wp-fab, .compare-fab)::after { display: none; }
+    & :is(.wp-fab-label, .compare-fab-label),
+    & :is(.wp-fab, .compare-fab):hover :is(.wp-fab-label, .compare-fab-label) {
+        width: auto; max-width: 0; opacity: 0; transform: none; white-space: nowrap;
+        transition: max-width .45s var(--m3-gentle), opacity .25s var(--md-standard);
+    }
+    & :is(.wp-fab, .compare-fab):is(:hover, :focus-visible) { gap: 10px; background: color-mix(in srgb, var(--md-on-tertiary-container) 8%, var(--md-tertiary-container)); clip-path: none; }
+    & :is(.wp-fab, .compare-fab):is(:hover, :focus-visible) :is(.wp-fab-label, .compare-fab-label) {
+        max-width: 140px; opacity: 1; transform: none; transition: max-width .45s var(--m3-gentle), opacity .3s var(--md-standard) .08s;
+    }
+    & :is(.wp-fab-icon, .compare-fab-icon),
+    & :is(.wp-fab, .compare-fab):hover :is(.wp-fab-icon, .compare-fab-icon) { transform: none; flex: none; }
+    & :is(.wp-fab, .compare-fab):active { transform: scale(.96); }
+}
+@media (max-width: 768px) {
+    :root[data-design="m3"][data-lucid] :is(.wp-fab, .compare-fab) { height: 52px; min-width: 52px; }
+}
