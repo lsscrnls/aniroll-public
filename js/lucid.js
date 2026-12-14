@@ -6,7 +6,7 @@
     root.setAttribute('data-lucid', '');
     const active = () => root.hasAttribute('data-lucid') && root.getAttribute('data-design') === 'm3';
 
-    /** Feature modules register here: Lucid.register('home', ({ page, hash }) => { ... }) — run after every route change. */
+    /** Page modules register here: Lucid.register('home', ({ page, hash }) => { ... }) — run after the page content changes. */
     const modules = [];
     const Lucid = window.Lucid = {
         register(name, fn) { modules.push({ name, fn }); run(); },
@@ -22,13 +22,20 @@
             for (const m of modules) { try { m.fn({ page: document.querySelector('.page-enter'), hash: location.hash }); } catch (e) { console.warn('[lucid]', m.name, e); } }
         });
     }
-    new MutationObserver(run).observe(document.documentElement, { childList: true, subtree: true });
+    // Only the page content is watched (not the player, not the top strip): modules decorate pages, nothing else
+    function watch() {
+        const content = document.getElementById('content');
+        if (!content) return false;
+        new MutationObserver(run).observe(content, { childList: true, subtree: true });
+        run();
+        return true;
+    }
     addEventListener('hashchange', run);
 
-    // Clock in the top strip
-    Lucid.register('clock', () => {
+    // Clock in the top strip: built once, text written only when it changes
+    function clock() {
         const inner = document.querySelector('.glass-nav .nav-inner');
-        if (!inner) return;
+        if (!inner) return false;
         let c = inner.querySelector('.lc-clock');
         if (!c) {
             c = document.createElement('div'); c.className = 'lc-clock'; c.setAttribute('aria-hidden', 'true');
@@ -37,12 +44,19 @@
             const actions = inner.querySelector('.nav-actions');
             inner.insertBefore(sp, actions); inner.insertBefore(c, sp);
         }
-        tick(c);
-    });
-    function tick(c) {
         const d = new Date();
-        c.querySelector('b').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-        c.querySelector('span').innerHTML = d.toLocaleDateString('en-GB', { weekday: 'long' }) + '<br>' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+        const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const day = d.toLocaleDateString('en-GB', { weekday: 'long' }) + '<br>' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+        const b = c.querySelector('b'), s = c.querySelector('span');
+        if (b.textContent !== time) b.textContent = time;
+        if (s.dataset.day !== day) { s.dataset.day = day; s.innerHTML = day; }
+        return true;
     }
-    setInterval(() => { const c = document.querySelector('.lc-clock'); if (c) tick(c); }, 15000);
+
+    function start() {
+        if (!watch()) { requestAnimationFrame(start); return; }
+        clock();
+        setInterval(clock, 15000);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
