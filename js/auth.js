@@ -2,6 +2,8 @@
 // AniRoll's app at AniList (anilist.co/settings/developer). An app sends the login back only to its one
 // address, so localhost has its own (58803, back to http://localhost:3000)
 export const CLIENT_ID = globalThis.location?.hostname === 'localhost' ? '58803' : '50643';
+import { isDemo, exitDemo, DEMO_FLAG, purgeDemoKeysSync } from './demo.js';
+
 const TOKEN_KEY = 'aniroll_token';
 const USER_KEY = 'aniroll_user';
 
@@ -72,6 +74,11 @@ export function handleOAuthCallback() {
     // replaceState instead of setting location.hash keeps the token out of the browser history
     history.replaceState(null, '', window.location.pathname + window.location.search + (token && asked ? takeReturn() : '#/'));
     if (!token || !asked) return false;
+    // A real login arrives while the demo is set: nothing of the demo may mix with the account
+    // (init() in js/app.js has already cleared the demo's account-bound values; this covers the rest)
+    if (localStorage.getItem(DEMO_FLAG)) {
+        purgeDemoKeysSync();
+    }
     setToken(token);
     localStorage.removeItem(USER_KEY); // don't flash a previous account's cached user
     return true;
@@ -82,6 +89,8 @@ export function getLoginUrl(clientId) {
 }
 
 export function logout() {
+    // The demo has no seat and no account: leaving it purges what it stored
+    if (isDemo()) { exitDemo(); return; }
     // The seat in the app (js/seat.js) goes to the next in line at once; keepalive outlives the reload
     const token = getToken();
     if (token) fetch('/api/seat', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});

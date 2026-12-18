@@ -1,6 +1,7 @@
 import * as api from '../api.js';
 import { enhanceSelect } from '../select.js';
 import { tasteMatch } from '../taste.js';
+import { isDemo, blocked } from '../demo.js';
 import { getState, toast, renderMediaCard, esc, titlePref, emitListChange, LIST_EVENT, undoable, statusLabel, scoreInputHtml, fmtScore, emitWatched } from '../store.js';
 import { getToken, isLoggedIn } from '../auth.js';
 import { getActiveParty, startParty, createPartyLink } from './watchparty.js';
@@ -676,6 +677,7 @@ function setupListActions(media, token, root = document) {
     // Gone from the page at once; AniList deletes it once "Undo" is gone. Added again in the meantime
     // (here or anywhere else): nothing is deleted
     function removeEntry() {
+        if (isDemo()) { blocked(); return; }
         const removed = entry;
         const back = { mediaId: media.id, status: removed.status, progress: removed.progress };
         emitListChange({ mediaId: media.id, removed: true });

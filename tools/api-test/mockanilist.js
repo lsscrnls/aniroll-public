@@ -13,6 +13,8 @@ const USERS = {
     'watching-token': { id: 7, name: 'watcher' },
     // A VIP of the seat limit (hexlux's real AniList id)
     'vip-token': { id: 6649000, name: 'hexlux' },
+    // Only used right after the demo-token checks: never verified before, so it needs a real AniList lookup
+    'after-demo-token': { id: 8, name: 'afterdemo' },
 };
 const MEDIA = {
     101: { id: 101, episodes: 28, format: 'TV', seasonYear: 2023, synonyms: ['Frieren'], title: { romaji: 'Sousou no Frieren', english: "Frieren: Beyond Journey's End", userPreferred: 'Sousou no Frieren' }, coverImage: { large: 'https://s4.anilist.co/frieren.jpg' } },

@@ -1,3 +1,4 @@
+// @ts-check
 // SPDX-License-Identifier: GPL-3.0-or-later (a port of SongRec, which is GPL-3.0+; the rest of AniRoll is not)
 // A song's fingerprint the way Shazam's apps make it, from a few seconds of sound: ported from SongRec
 // (github.com/marin-m/SongRec, src/core/fingerprinting/algorithm.rs and signature_format.rs, GPL-3.0).
@@ -167,6 +168,7 @@ function base64(bytes) {
         for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         return btoa(s);
     }
+    // @ts-ignore Node-only fallback (unit tests); the browser build has no Buffer type
     return Buffer.from(bytes).toString('base64');
 }
 

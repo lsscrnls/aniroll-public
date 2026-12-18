@@ -1,3 +1,4 @@
+// @ts-check
 // UI sounds (2.0): three marimba tones, real recordings (University of Iowa Musical Instrument Samples,
 // free to use without restrictions), cut and voiced by tools/sound/make.py. On by default, off in
 // Settings → Appearance. Synthesized tones were tried first and sounded cheap; recordings carry the quality.
@@ -8,6 +9,7 @@
 // the set leaves out stays silent, so callers may ask for sounds only some sets have ('step', 'tick').
 
 const KEY = 'aniroll_sounds';
+/** @type {{ dir: string, files: Record<string, string> }} */
 const MARIMBA = { dir: '', files: { success: 'success', error: 'error', land: 'land' } };
 const VOLUME = 0.5;
 const ANSWER_MS = 5000;

@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from '../api.js';
 import { esc, toast, getState, emptyIcon } from '../store.js';
 import { openDialog } from '../a11y.js';
@@ -188,7 +189,7 @@ function renderMALList(container, username, animeList, mangaList) {
         if (importing) return;
         importing = true;
 
-        const allBtn = document.getElementById('mal-import-all');
+        const allBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('mal-import-all'));
         const statusEl = document.getElementById('mal-import-status');
         const setStatus = (t) => { if (statusEl) statusEl.textContent = t; };
         const setBtn = (malId, text, color) => {

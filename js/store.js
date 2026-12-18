@@ -127,6 +127,7 @@ export function applyAccentColor(hex) {
 // What fetch() throws when the network is gone, per browser (Chrome, Firefox, Safari): never shown as is
 const NETWORK = /^(Failed to fetch|NetworkError when attempting|Load failed|Network request failed)/i;
 
+const DEMO_READ_ONLY = 'Demo is read-only. Log in to save.';
 export function toast(message, type = 'info', { action = null, stay = false } = {}) {
     if (NETWORK.test(message)) {
         console.warn('toast:', message);
@@ -134,6 +135,8 @@ export function toast(message, type = 'info', { action = null, stay = false } = 
     }
     const container = document.getElementById('toast-container');
     if (!container) return;
+    // The demo's one answer to every change: said once, not once per caller that also reports the error
+    if (message === DEMO_READ_ONLY && [...container.querySelectorAll('.toast span')].some(s => s.textContent === message)) return;
     const el = document.createElement('div');
     el.className = `toast ${type}`;
     if (type === 'success' || type === 'error') play(type);

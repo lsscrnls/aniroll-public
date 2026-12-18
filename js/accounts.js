@@ -9,6 +9,7 @@
 import { getToken, setToken, getCachedUser, getLoginUrl, rememberReturn } from './auth.js';
 import * as api from './api.js';
 import { toast } from './store.js';
+import { isDemo, exitDemo } from './demo.js';
 
 const LIST_KEY = 'aniroll_accounts';            // [{ id, name, avatar, token }]
 const PARKED = 'aniroll_parked_';               // + account id
@@ -16,15 +17,23 @@ const ADDING = 'aniroll_adding_from';           // the account that was signed i
 const NOTE_KEY = 'aniroll_data_note';           // the one-time note where to delete your data, per account
 
 // The browser's, not an account's: they stay when you switch
-const DEVICE = new Set([LIST_KEY, ADDING, 'aniroll_theme', 'aniroll_accent', 'aniroll_sounds', 'aniroll_title_lang', 'aniroll_design',
+// 'aniroll_demo' is listed so park() never moves the demo flag into an account's parked values (or back out);
+// the demo's session keys are purged on exit (js/demo.js), never parked or remembered as an account.
+const DEVICE = new Set([LIST_KEY, ADDING, 'aniroll_demo', 'aniroll_theme', 'aniroll_accent', 'aniroll_sounds', 'aniroll_title_lang', 'aniroll_design',
     'aniroll_design_v2', 'aniroll_m3_variant', 'aniroll_m3_seed', 'aniroll_m3_scheme3', 'aniroll_m3_show',
     'aniroll_player_volume', 'aniroll_player_quality', 'aniroll_sub_size',
     'aniroll_ambient', 'aniroll_bitrate_test', 'aniroll_list_view', 'aniroll_list_sort', 'aniroll_list_format',
     'aniroll_cal_view', 'aniroll_cal_images', 'aniroll_settings_tab', 'aniroll_discover', 'aniroll_friends_tab',
     'aniroll_discord', 'aniroll_discord_nagged', 'aniroll_discord_ext_nagged', 'aniroll_maint_seen', 'aniroll_visit_from',
     'aniroll_req_times', 'aniroll_login_started', 'aniroll_pending_saves', 'aniroll_dl_hide_done', 'aniroll_jf_device',
-    'aniroll_seen_changes', 'aniroll_vip_device', 'aniroll_watch_order']);
+    'aniroll_seen_changes', 'aniroll_vip_device', 'aniroll_watch_order', 'aniroll_airing_alerts',
+    'aniroll_roll_recent', 'aniroll_party_follow']);
 const ownKeys = () => Object.keys(localStorage).filter(k => k.startsWith('aniroll_') && !DEVICE.has(k) && !k.startsWith(PARKED));
+
+// Removes every account-bound key (what park() would move away), leaving device settings and parked accounts
+export function clearOwnKeys() {
+    try { ownKeys().forEach(k => localStorage.removeItem(k)); } catch { /* nothing to remove */ }
+}
 
 /** @returns {{ id: number, name: string, avatar: string, token: string }[]} */
 export function accounts() {
@@ -42,6 +51,8 @@ function saveAccounts(list) {
 // Signed in again as an account that was parked (added twice, or AniList signed in the one you had), its own
 // values come back; returns true when that needs a reload.
 export function rememberAccount(user) {
+    // The demo viewer is nobody's account: never listed, never switched to
+    if (isDemo()) return false;
     const token = getToken();
     if (!user?.id || !token) return false;
     const entry = { id: user.id, name: user.name, avatar: user.avatar?.medium || '', token };
@@ -70,7 +81,7 @@ function unpark(id, keep = []) {
 
 // The app's seat (js/seat.js) goes to the next in line at once; keepalive outlives the reload
 function releaseSeat(token) {
-    if (token) fetch('/api/seat', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+    if (token && !isDemo()) fetch('/api/seat', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
 }
 
 function reloadHome() {
@@ -183,6 +194,7 @@ async function leave() {
 }
 
 export function signOut() {
+    if (isDemo()) return exitDemo(); // nothing of the demo is an account's: purged, then back to the start
     return leave();
 }
 

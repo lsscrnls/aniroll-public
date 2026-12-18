@@ -1,6 +1,8 @@
+// @ts-check
 import * as api from '../api.js';
 import { esc, titlePref, emptyIcon, loginState, SKELETON, toast } from '../store.js';
 import { getToken, isLoggedIn } from '../auth.js';
+import { airingInbox, markAiringRead } from '../airing-notify.js';
 
 const LOGIN_TEXT = ['Log in to see your notifications', 'New episodes of your shows, replies and likes from AniList, in one place.'];
 
@@ -56,6 +58,7 @@ function mount(host, panel) {
             const result = await api.getNotifications(p, token);
             if (!list.isConnected) return;
             if (p === 1) unread = result.unread;
+            const local = p === 1 ? airingInbox() : [];
             const offset = (p - 1) * 25;
             const html = (result.notifications || []).map((n, i) => {
                 const isNew = offset + i < unread;
@@ -65,10 +68,11 @@ function mount(host, panel) {
             hasNext = !!result.pageInfo?.hasNextPage;
             page = p;
             if (p === 1) {
-                list.innerHTML = html || '<div class="empty-state" style="padding:var(--space-lg)"><div class="empty-state-sub">No notifications</div></div>';
-                host.querySelector('.notif-caught-up').hidden = !panel || unread > 0 || !html;
+                list.innerHTML = (local.map(airingItem).join('') + html) || '<div class="empty-state" style="padding:var(--space-lg)"><div class="empty-state-sub">No notifications</div></div>';
+                host.querySelector('.notif-caught-up').hidden = !panel || unread > 0 || !html || local.some(x => x.unread);
                 earlier.hidden = !(panel && unread > 0 && (list.querySelector('[data-earlier]') || hasNext));
                 document.getElementById('notif-badge')?.setAttribute('hidden', '');
+                markAiringRead();
                 if (unread > 0) api.markNotificationsRead(token).catch(() => { /* they stay new until next time */ });
             } else {
                 list.insertAdjacentHTML('beforeend', html);
@@ -146,6 +150,15 @@ function mount(host, panel) {
 
     loadNotifs(1);
 }
+
+// A local alert from airing-notify.js: the same row as AniList's own "Episode N is now available"
+const airingItem = (x) => `<div class="notif-item${x.unread ? ' unread' : ''}" data-open="${x.mediaId}" role="button" tabindex="0">
+    <img class="notif-cover" src="${esc(x.cover)}" alt="">
+    <div>
+        <div class="notif-text"><strong>${esc(x.title)}</strong> — ${esc(x.text)}</div>
+        <div class="notif-time">${api.timeAgo(x.at)}</div>
+    </div>
+</div>`;
 
 export const followAnswer = (user) => `<div class="follow-answer">
     <button class="glass-btn glass-btn-primary" data-follow-answer="accept" data-user="${user.id}" aria-label="Accept ${esc(user.name)}'s follow request">Accept</button>

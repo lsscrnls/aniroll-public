@@ -1,0 +1,68 @@
+/* Lucid: demo mode. The banner (js/demo-ui.js), what the demo has no use for, and the landing's CTA row. Tokens only. */
+:root[data-design="m3"][data-lucid] {
+    --lc-demo-h: 0px;
+
+    /* ---------- Banner: a strip above the bar; the bar, the page and the toasts make room for it ---------- */
+    & .demo-banner {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 70;
+        display: flex; align-items: center; justify-content: center; gap: var(--space-md);
+        height: var(--lc-demo-h); padding: 0 var(--space-md);
+        background: var(--md-tertiary-container); color: var(--md-on-tertiary-container);
+        font-size: .875rem; font-weight: 600;
+        animation: lc-demo-in .5s var(--m3-gentle) both;
+    }
+    & .demo-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & .demo-banner-actions { display: flex; gap: var(--space-sm); flex: none; }
+    & .demo-banner-btn {
+        height: 32px; padding: 0 var(--space-md); border: 0; border-radius: 999px;
+        font: inherit; font-size: .8125rem; font-weight: 700; cursor: pointer;
+        transition: border-radius .4s var(--m3-bouncy), transform .4s var(--m3-bouncy), background-color .2s var(--md-standard);
+    }
+    & .demo-banner-btn-filled { background: var(--md-primary); color: var(--md-on-primary); }
+    & .demo-banner-btn-tonal { background: var(--md-surface-container-highest); color: var(--md-on-surface); }
+    & .demo-banner-btn:active { transform: scale(.94); border-radius: 12px; }
+    & .demo-banner-btn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+    /* ---------- What the demo has no use for ---------- */
+    &[data-demo] :is(.wp-fab, .wp-pill, .wp-active, .party-pill, .compare-fab,
+        .jf-now-chip, .jf-now-section, .jf-status-item, #pending-status-item,
+        [data-jf-get], .jf-get, .jf-get-btn, .player-party) { display: none !important; }
+}
+
+:root[data-design="m3"][data-lucid][data-demo-ui] {
+    --lc-demo-h: 48px;
+    & .glass-nav { top: calc(12px + var(--lc-demo-h)); }
+    & .main-content { padding-top: calc(var(--lc-bar-h) + var(--lc-demo-h) + 40px); }
+    & .toast-container { bottom: calc(var(--lc-dock-h) + 36px); }
+}
+
+@keyframes lc-demo-in {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (hover: hover) {
+    :root[data-design="m3"][data-lucid] .demo-banner-btn:hover { border-radius: 12px; }
+    :root[data-design="m3"][data-lucid] .demo-banner-btn-filled:hover { background: color-mix(in srgb, var(--md-on-primary) 12%, var(--md-primary)); }
+    :root[data-design="m3"][data-lucid] .demo-banner-btn-tonal:hover { background: color-mix(in srgb, var(--md-primary) 14%, var(--md-surface-container-highest)); }
+}
+
+/* ---------- Phones (390 px): the bar sits at 8 px, the banner text gives way before the buttons ---------- */
+@media (max-width: 768px) {
+    :root[data-design="m3"][data-lucid][data-demo-ui] {
+        --lc-demo-h: 52px;
+        & .glass-nav { top: calc(8px + var(--lc-demo-h)); }
+        & .main-content { padding-top: calc(var(--lc-bar-h) + var(--lc-demo-h) + 24px); }
+    }
+    :root[data-design="m3"][data-lucid] .demo-banner { gap: var(--space-sm); padding: 0 var(--space-sm) 0 var(--space-md); font-size: .8125rem; justify-content: space-between; }
+}
+
+/* ---------- Landing: the CTA row with three buttons stacks cleanly on a phone ---------- */
+@media (max-width: 480px) {
+    :root[data-design="m3"][data-lucid] .lp .lp-actions { flex-direction: column; align-items: stretch; }
+    :root[data-design="m3"][data-lucid] .lp .lp-actions .lp-btn { justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root[data-design="m3"][data-lucid] .demo-banner { animation: none; }
+}

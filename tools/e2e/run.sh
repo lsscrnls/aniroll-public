@@ -26,6 +26,7 @@ else
             js/whatsnew.js|js/landing.js) picked+=(misc) ;;
             js/seat.js|js/pages/admin.js) picked+=(seats) ;;
             js/pages/studio.js|js/pages/season.js) picked+=(discover) ;;
+            js/demo.js|js/demo-*.js|css/lucid-demo.css) picked+=(main) ;;
             js/pages/list.js|js/pages/roll.js|js/pages/calendar.js|js/pages/social.js|js/pages/search.js|js/pages/settings.js) picked+=(main) ;;
             *.md|docs/*|scripts/*|api/*|tools/api-test/*|tools/showcase/*|tools/m3/*) ;;
             *) all=1 ;;

@@ -1,3 +1,4 @@
+// @ts-check
 // Keyboard and screen reader support that every page shares.
 import { esc } from './store.js';
 
@@ -56,7 +57,7 @@ export function openDialog(root, { label, onClose, onBack, focus, modal = true }
         // Only take focus back if it is still in the dialog (or lost), not if the user moved on
         const active = document.activeElement;
         if ((!active || active === document.body || root.contains(active)) && entry.returnTo?.isConnected) {
-            entry.returnTo.focus({ preventScroll: true });
+            /** @type {HTMLElement} */ (entry.returnTo).focus({ preventScroll: true });
         }
     };
     stack.push(entry);
@@ -66,7 +67,7 @@ export function openDialog(root, { label, onClose, onBack, focus, modal = true }
         if (!stack.includes(entry)) return;
         let target = (focus && root.querySelector(focus)) || focusables(root)[0];
         if (!target) {
-            root.tabIndex = -1;
+            /** @type {HTMLElement} */ (root).tabIndex = -1;
             target = root;
         }
         target.focus({ preventScroll: true });
@@ -173,15 +174,15 @@ async function passkeyLogin(el) {
 
 export function initActivation() {
     document.addEventListener('click', (e) => {
-        const el = e.target.closest(ACTIVATE);
+        const el = /** @type {Element} */ (e.target).closest(ACTIVATE);
         if (!el) return;
-        const inner = e.target.closest(INNER_CONTROL);
+        const inner = /** @type {Element} */ (e.target).closest(INNER_CONTROL);
         if (inner && inner !== el && el.contains(inner)) return;
         activate(el);
     });
     document.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const el = e.target;
+        const el = /** @type {Element} */ (e.target);
         if (!el.matches?.(ACTIVATE) || el.matches('button, a[href]')) return; // native ones click themselves
         e.preventDefault(); // Space would scroll the page
         activate(el);
@@ -245,11 +246,11 @@ export function showScorePrompt({ title, value = 0, message = '' }) {
                 </div>
             </div>
         </div>`;
-        const range = container.querySelector('.score-prompt-range');
+        const range = /** @type {HTMLInputElement} */ (container.querySelector('.score-prompt-range'));
         const out = container.querySelector('.score-prompt-value');
         const paint = () => {
-            out.textContent = Number(range.value) || '–';
-            container.querySelectorAll('.score-chip').forEach(c => c.classList.toggle('is-on', Number(c.dataset.score) === Number(range.value)));
+            out.textContent = String(Number(range.value) || '–');
+            container.querySelectorAll('.score-chip').forEach((/** @type {HTMLElement} */ c) => c.classList.toggle('is-on', Number(c.dataset.score) === Number(range.value)));
         };
         const release = openDialog(container.querySelector('.modal-content'), { label: title, onClose: () => close(null), focus: '.score-prompt-range' });
         const close = (result) => {
@@ -260,7 +261,7 @@ export function showScorePrompt({ title, value = 0, message = '' }) {
         };
         range.addEventListener('input', paint);
         container.querySelector('.score-prompt-chips').addEventListener('click', (e) => {
-            const chip = e.target.closest('[data-score]');
+            const chip = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[data-score]'));
             if (!chip) return;
             range.value = chip.dataset.score;
             paint();

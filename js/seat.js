@@ -1,3 +1,4 @@
+// @ts-check
 import { getToken, isLoggedIn } from './auth.js';
 import { esc } from './store.js';
 
@@ -69,7 +70,7 @@ function waitPage(answer) {
         document.documentElement.classList.add('seat-waiting');
         // Nothing plays on behind the waiting page (the player, a trailer)
         for (const v of document.querySelectorAll('video')) v.pause();
-        box.querySelector('[data-seat-logout]').focus();
+        /** @type {HTMLElement} */ (box.querySelector('[data-seat-logout]')).focus();
     }
     if (answer.max) box.querySelector('[data-max]').textContent = String(answer.max);
     const n = Number(answer.position) || 1;

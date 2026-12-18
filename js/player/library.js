@@ -1,3 +1,4 @@
+// @ts-check
 import { getConfig, jfAuth, normTitle, splitYear, splitSeason, nearYear, hasAniListId } from '../jellyfin.js';
 import { linkForMedia } from '../jflinks.js';
 import { mappedShow, checkAfterMiss } from './animemap.js';
@@ -21,7 +22,7 @@ export async function jfGet(base, path, token, timeout = 8000) {
         signal: AbortSignal.timeout(timeout),
     });
     if (!res.ok) {
-        const err = new Error(`Jellyfin answered ${res.status}`);
+        const err = /** @type {Error & { status?: number }} */ (new Error(`Jellyfin answered ${res.status}`));
         err.status = res.status;
         throw err;
     }

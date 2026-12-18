@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from '../api.js';
 import { enhanceSelect } from '../select.js';
 import { renderMediaCard, esc, renderPageSwitch, toast } from '../store.js';
@@ -59,24 +60,24 @@ export async function render({ params, content }) {
         const list = visible();
         grid.innerHTML = list.map(m => renderMediaCard(m, true)).join('')
             || `<div class="empty-state" style="grid-column:1/-1"><div class="empty-state-sub">${shown.length ? 'Nothing matches these filters' : 'No anime for this season'}</div></div>`;
-        document.getElementById('season-more').hidden = !hasNext;
+        /** @type {HTMLElement} */ (document.getElementById('season-more')).hidden = !hasNext;
         // Only the formats this season has
         const present = new Set(shown.map(m => m.format));
-        document.querySelectorAll('#season-formats [data-format]').forEach(b => {
+        document.querySelectorAll('#season-formats [data-format]').forEach((/** @type {HTMLElement} */ b) => {
             b.hidden = !FORMATS[b.dataset.format].some(f => present.has(f));
             b.classList.toggle('active', b.dataset.format === format);
             b.setAttribute('aria-pressed', String(b.dataset.format === format));
         });
     }
     document.getElementById('season-formats')?.addEventListener('click', (ev) => {
-        const chip = ev.target.closest('[data-format]');
+        const chip = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-format]'));
         if (chip) { format = format === chip.dataset.format ? 'ALL' : chip.dataset.format; paintGrid(); return; }
-        const nl = ev.target.closest('#season-not-listed');
+        const nl = /** @type {Element} */ (ev.target).closest('#season-not-listed');
         if (nl) { notListed = !notListed; nl.classList.toggle('active', notListed); nl.setAttribute('aria-pressed', String(notListed)); paintGrid(); }
     });
-    document.getElementById('season-not-listed').hidden = !getToken();
+    /** @type {HTMLElement} */ (document.getElementById('season-not-listed')).hidden = !getToken();
     document.getElementById('season-more-btn')?.addEventListener('click', async (ev) => {
-        const btn = ev.currentTarget;
+        const btn = /** @type {HTMLButtonElement} */ (ev.currentTarget);
         btn.disabled = true;
         try {
             const next = await api.getSeason(season, year, sort, token, page + 1);
@@ -127,7 +128,7 @@ export async function render({ params, content }) {
 
     enhanceSelect(document.getElementById('season-sort'));
     document.getElementById('season-sort')?.addEventListener('change', (e) => {
-        sort = e.target.value;
+        sort = /** @type {HTMLSelectElement} */ (e.target).value;
         loadSeason();
     });
 

@@ -9,6 +9,9 @@ export class HtmlVideoEngine {
         this.video = video;
         this.hls = null;
         this.listeners = [];
+        this.loadTimeout = 30000; // ms a direct file may take to show its first frame's metadata
+        this.hlsTimeout = 45000; // ms a stream may take to deliver its playlist (a conversion can start slowly)
+        this.loadHls = () => import(HLS_URL);
     }
 
     // source: { url, hls: boolean, startTime: seconds }
@@ -19,7 +22,7 @@ export class HtmlVideoEngine {
 
         // hls.js wherever Media Source Extensions exist, even where the browser plays HLS itself
         // (Chrome does now): it tells a server error from a broken file. Native HLS is the fallback (iPhone).
-        const Hls = source.hls ? (await import(HLS_URL)).default : null;
+        const Hls = source.hls ? (await this.loadHls()).default : null;
         if (source.hls && !Hls.isSupported() && !video.canPlayType('application/vnd.apple.mpegurl')) {
             throw new Error('This browser cannot play streams');
         }
@@ -29,7 +32,17 @@ export class HtmlVideoEngine {
             this.hls = hls;
             await new Promise((resolve, reject) => {
                 let started = false;
-                hls.on(Hls.Events.MANIFEST_PARSED, () => { started = true; resolve(); });
+                // A server that takes the request and never answers raises no hls.js error: without
+                // this the page stays on "Loading..." for good
+                const timer = this.hlsTimer = setTimeout(() => {
+                    if (started) return;
+                    started = true;
+                    hls.stopLoad();
+                    const err = new Error('The server did not answer in time');
+                    err.kind = 'network';
+                    reject(err);
+                }, this.hlsTimeout);
+                hls.on(Hls.Events.MANIFEST_PARSED, () => { clearTimeout(timer); started = true; resolve(); });
                 hls.on(Hls.Events.ERROR, (_, data) => {
                     // A 5xx on a segment means Jellyfin's converter died (e.g. the graphics card is full):
                     // asking again only brings the same answer, and hls.js would keep retrying for a long while
@@ -40,7 +53,7 @@ export class HtmlVideoEngine {
                     err.code = data.response?.code || 0;
                     // What broke, for the player to decide whether a quiet retry can help
                     err.kind = serverFailed ? 'server' : data.type === 'networkError' ? 'network' : data.type === 'mediaError' ? 'media' : 'other';
-                    if (!started) reject(err);
+                    if (!started) { clearTimeout(timer); started = true; reject(err); }
                     else this.emit('error', err);
                 });
                 hls.loadSource(source.url);
@@ -57,6 +70,17 @@ export class HtmlVideoEngine {
             const off = () => { video.removeEventListener('loadedmetadata', ok); video.removeEventListener('error', bad); };
             video.addEventListener('loadedmetadata', ok);
             video.addEventListener('error', bad);
+            // A server that accepts the request but never answers fires neither event: without this the
+            // page stays on "Loading..." for good
+            const timer = setTimeout(() => {
+                off();
+                const err = new Error('The server did not answer in time');
+                err.kind = 'network';
+                reject(err);
+            }, this.loadTimeout);
+            const clear = () => clearTimeout(timer);
+            video.addEventListener('loadedmetadata', clear);
+            video.addEventListener('error', clear);
         });
         if (start && Math.abs(video.currentTime - start) > 1) video.currentTime = start;
         const onError = () => this.emit('error', mediaError(video.error));
@@ -81,6 +105,7 @@ export class HtmlVideoEngine {
     }
 
     detach() {
+        clearTimeout(this.hlsTimer);
         this.listeners.forEach(off => off());
         this.listeners = [];
         if (this.hls) {

@@ -1,3 +1,4 @@
+// @ts-check
 // A look kept from the last visit ({ design, css } in localStorage, written by whatever module brings that look):
 // put on before the first paint, so a reload doesn't show the default design for a moment first. A classic
 // script on purpose, loaded in <head>: modules run only after the page has painted. The theme goes on here too,

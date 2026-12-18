@@ -74,17 +74,18 @@ export async function render({ params, content }) {
         $('player')?.classList.toggle('is-loading', !!text && !error);
         $('player')?.classList.toggle('has-error', error);
         box.innerHTML = text ? (error
-            ? `<p class="player-error-text">${esc(text)}</p><div class="pl-actions">${refresh ? '<button class="pl-pill pl-pill-tonal" data-jf-refresh hidden>Refresh in Jellyfin</button>' : ''}<button class="pl-pill pl-pill-tonal" data-retry>Try again</button><a class="pl-pill" href="#/anime/${mediaId}">Back to the show</a></div>`
+            ? `<p class="player-error-text">${esc(text)}</p><div class="pl-actions">${refresh ? '<button class="pl-pill pl-pill-tonal" data-pick-episode>Pick episode</button><button class="pl-pill pl-pill-tonal" data-jf-refresh hidden>Refresh in Jellyfin</button>' : ''}<button class="pl-pill pl-pill-tonal" data-retry>Try again</button><a class="pl-pill" href="#/anime/${mediaId}">Back to the show</a></div>`
             : `<div class="pl-spinner" aria-hidden="true"></div><p>${esc(text)}</p>`) : '';
         if (refresh) canManageLibrary().then(ok => { const b = box.querySelector('[data-jf-refresh]'); if (b) b.hidden = !ok; }).catch(() => {});
     };
-    let missingFor = null; // { media, base } while the episode is not in Jellyfin
+    let missingFor = null; // { media, base, pick } while the episode is not in Jellyfin
 
     // Try again: once playing, from the very second it stopped; before that, the same page from the start
     // (the server may be free again)
     let retryInPlace = null;
     content.addEventListener('click', (ev) => {
         if (ev.target.closest('[data-jf-refresh]') && missingFor) return refreshMissing(missingFor);
+        if (ev.target.closest('[data-pick-episode]') && missingFor) return missingFor.pick();
         if (!ev.target.closest('[data-retry]')) return;
         if (retryInPlace) return retryInPlace();
         cleanup();
@@ -182,7 +183,7 @@ export async function render({ params, content }) {
         const ep = await findEpisode(avail.base, media, episode);
         if (closed) return cleanup;
         if (!ep) {
-            missingFor = { media, base: avail.base };
+            missingFor = { media, base: avail.base, pick: pickEpisode };
             throw Object.assign(new Error(`Episode ${episode} is not in your Jellyfin library`), { missingEpisode: true });
         }
         session.itemId = ep.itemId;
@@ -1069,10 +1070,14 @@ function saveUserData(session, time) {
 
 // On leaving: tell Jellyfin where we stopped and end the conversion, so the graphics card is free again
 function stopSession(session, time) {
-    if (!session.started || session.stopped) return;
+    if (session.stopped) return;
     session.stopped = true;
-    post(session, '/Sessions/Playing/Stopped', sessionBody(session, time), true);
-    saveUserData(session, time);
+    // Left before the first frame (or during a restart): Jellyfin already started converting for this
+    // PlaySessionId, so the conversion must end even though no start was reported
+    if (session.started) {
+        post(session, '/Sessions/Playing/Stopped', sessionBody(session, time), true);
+        saveUserData(session, time);
+    }
     if (session.hls && session.playSessionId) {
         const cfg = getConfig();
         if (cfg) {

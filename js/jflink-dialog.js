@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from './api.js';
 import { esc, titlePref, toast } from './store.js';
 import { getToken } from './auth.js';
@@ -30,7 +31,7 @@ export async function openLinkDialog(session) {
     </div>`;
     const box = container.querySelector('.jf-link');
     const results = box.querySelector('.jf-link-results');
-    const confirm = box.querySelector('#modal-confirm');
+    const confirm = /** @type {HTMLButtonElement} */ (box.querySelector('#modal-confirm'));
     let picked = null;
     const release = openDialog(box, { label: 'Link to AniList', onClose: () => close(), focus: 'input[name="q"]' });
     function close() {
@@ -54,10 +55,10 @@ export async function openLinkDialog(session) {
     }
     box.querySelector('.jf-link-search').addEventListener('submit', (ev) => {
         ev.preventDefault();
-        search(ev.target.q.value);
+        search(/** @type {HTMLFormElement} */ (ev.target).q.value);
     });
     results.addEventListener('click', (ev) => {
-        const item = ev.target.closest('.jf-link-item');
+        const item = /** @type {HTMLElement} */ (/** @type {Element} */ (ev.target).closest('.jf-link-item'));
         if (!item) return;
         results.querySelectorAll('.jf-link-item').forEach(x => x.setAttribute('aria-selected', String(x === item)));
         picked = Number(item.dataset.id);
@@ -68,7 +69,7 @@ export async function openLinkDialog(session) {
     confirm.addEventListener('click', async () => {
         if (!picked) return;
         confirm.disabled = true;
-        const first = Math.max(1, parseInt(box.querySelector('input[name="first"]').value, 10) || 1);
+        const first = Math.max(1, parseInt(/** @type {HTMLInputElement} */ (box.querySelector('input[name="first"]')).value, 10) || 1);
         // The series' id in Jellyfin, so the player finds it without searching
         let seriesId = null;
         try {

@@ -1,4 +1,5 @@
 import { jfAuth } from '../jellyfin.js';
+import { toast } from '../store.js';
 import { dodgeFor, parseAss, assBox, assLift } from './subdodge.js';
 
 // Every subtitle of a file behind one list, whatever draws it:
@@ -27,6 +28,12 @@ const kindOf = (codec) => {
     const c = String(codec).toLowerCase();
     return ASS.has(c) ? 'ass' : PGS.has(c) ? 'pgs' : 'text';
 };
+
+// Styled tracks fail quietly otherwise: the user only sees lines that never come
+function subtitleFailed(kind, err) {
+    console.warn(`${kind} subtitles failed:`, err.message);
+    toast(`${kind} subtitles could not be loaded`, 'error');
+}
 
 export function createSubtitles({ video, base, cfg, itemId, source, pick = () => undefined, onChange = () => {}, onLoading = () => {}, onAss = () => {}, card = () => null }) {
     const streams = (source.MediaStreams || []).filter(s => s.Type === 'Subtitle');
@@ -151,10 +158,23 @@ export function createSubtitles({ video, base, cfg, itemId, source, pick = () =>
     // Glides frame by frame over the canvas's transition time; a new call takes over from wherever this one got
     async function spreadMargins(on) {
         const ticket = ++spreadTicket;
-        const canvas = jassub?._canvas;
+        const j = jassub;
+        const canvas = j?._canvas;
         if (!canvas || !assScript) return;
-        ownStyles ||= await jassub.renderer.getStyles();
-        if (ticket !== spreadTicket || closed) return;
+        // The renderer only exists once the worker is ready, and goes when the player closes: hold this
+        // instance, not the variable, and stop quietly when the player was torn down meanwhile
+        const gone = () => ticket !== spreadTicket || closed || j !== jassub || !j.renderer;
+        try {
+            await j.ready;
+            if (gone()) return;
+            ownStyles ||= await j.renderer.getStyles();
+            if (gone()) return;
+            await glide(j, canvas, on, ticket, gone);
+        } catch (err) {
+            if (!gone()) throw err;
+        }
+    }
+    async function glide(jassub, canvas, on, ticket, gone) {
         // The same distance the canvas moves (css .pl-subs-canvas): clamp(28px, 6vh, 72px), in script units
         const px = Math.min(72, Math.max(28, innerHeight * 0.06));
         const to = on ? Math.round(px * assScript.resY / (canvas.getBoundingClientRect().height || innerHeight)) : 0;
@@ -168,7 +188,7 @@ export function createSubtitles({ video, base, cfg, itemId, source, pick = () =>
             if (by !== spreadBy) {
                 spreadBy = by;
                 await Promise.all(ownStyles.map((s, i) => jassub.renderer.setStyle({ ...s, MarginV: s.MarginV + by }, i)));
-                if (ticket !== spreadTicket || closed) return;
+                if (gone()) return;
                 // libass keeps laying lines out from the old styles until its frame size changes: one pixel off and
                 // back (resize() puts it back and draws, which paused nothing else would)
                 const { width, height } = canvas;
@@ -177,7 +197,7 @@ export function createSubtitles({ video, base, cfg, itemId, source, pick = () =>
             }
             if (p === 1) return;
             await new Promise(requestAnimationFrame);
-            if (ticket !== spreadTicket || closed) return;
+            if (gone()) return;
         }
     }
     const controlsSeen = new MutationObserver(dodge);
@@ -321,9 +341,9 @@ export function createSubtitles({ video, base, cfg, itemId, source, pick = () =>
         paintText();
         if (t?.kind === 'ass') {
             if (jassub?._canvas) jassub._canvas.hidden = false;
-            showAss(t).catch(err => console.warn('ASS subtitles failed:', err.message)).finally(() => loaded(t));
+            showAss(t).catch(err => subtitleFailed('ASS', err)).finally(() => loaded(t));
         } else if (t?.kind === 'pgs') {
-            showPgs(t).catch(err => console.warn('PGS subtitles failed:', err.message)).finally(() => loaded(t));
+            showPgs(t).catch(err => subtitleFailed('PGS', err)).finally(() => loaded(t));
         }
         onChange(t ? t.id : null);
     }

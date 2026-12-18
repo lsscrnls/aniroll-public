@@ -1,3 +1,4 @@
+// @ts-check
 // AniList spoiler syntax (changelog 4 Nov 2026), parsed into a tree the feed renders:
 //   ~! text !~            inline when it shares its line with other text and has no line break,
 //                         a block otherwise (alone on its line, or spanning several)

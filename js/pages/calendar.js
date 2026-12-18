@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from '../api.js';
 import { cachedQuery } from '../api.js';
 import { getState, esc, titlePref, renderPageSwitch, toast } from '../store.js';
@@ -574,7 +575,7 @@ export async function render({ content, query: q }) {
     }
     content.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
     document.getElementById('cal-grid')?.addEventListener('click', (e) => {
-        const more = e.target.closest('.calendar-more');
+        const more = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('.calendar-more'));
         if (more) setView('week', new Date(Number(more.dataset.week)));
     });
 
@@ -595,7 +596,7 @@ export async function render({ content, query: q }) {
     });
 
     document.getElementById('cal-friends')?.addEventListener('click', (e) => {
-        const chip = e.target.closest('[data-friend]');
+        const chip = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-friend]'));
         if (!chip) return;
         friendFocus = Number(chip.dataset.friend) || null;
         renderCalendar();
@@ -606,7 +607,7 @@ export async function render({ content, query: q }) {
     document.getElementById('cal-img-toggle')?.addEventListener('click', (e) => {
         showImages = !showImages;
         localStorage.setItem('aniroll_cal_images', showImages ? 'on' : 'off');
-        e.currentTarget.classList.toggle('on', showImages);
+        /** @type {HTMLElement} */ (e.currentTarget).classList.toggle('on', showImages);
         renderCalendar();
     });
 

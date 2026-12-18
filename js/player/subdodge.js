@@ -1,3 +1,4 @@
+// @ts-check
 // Subtitles out of the way of the card at the bottom right (Skip intro, Up next, Episode over): lines that would
 // run under it move left, or up above it when there is no room to the left. Text lines are measured; for ASS the
 // lines on screen now are read from the script and their size reckoned from its styles (libass draws in a worker,
@@ -18,7 +19,7 @@ export function dodgeFor(box, card, bounds) {
 
 const time = (s) => {
     const m = /(\d+):(\d+):(\d+)[.:](\d+)/.exec(s || '');
-    return m ? m[1] * 3600 + m[2] * 60 + Number(m[3]) + Number(m[4]) / 10 ** m[4].length : 0;
+    return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 10 ** m[4].length : 0;
 };
 const num = (v, d = 0) => (Number.isFinite(Number(v)) && v !== '' ? Number(v) : d);
 

@@ -1,3 +1,4 @@
+// @ts-check
 let lenis = null;
 const cursorEl = document.getElementById('cursor');
 let magneticCleanups = [];
@@ -159,7 +160,7 @@ function initScrollReveals() {
     // Material 3 deals cards, rows and posts in with its own springs (css/style.css), so they are left out there
     const m3 = document.documentElement.dataset.design === 'm3';
     const ownMotion = '.media-card, .activity-card, .list-entry, .schedule-item, .notif-item';
-    document.querySelectorAll('.media-card, .activity-card, .list-entry, .schedule-item, .notif-item, .landing-feature, .stat-chart').forEach(el => {
+    document.querySelectorAll('.media-card, .activity-card, .list-entry, .schedule-item, .notif-item, .landing-feature, .stat-chart').forEach((/** @type {HTMLElement & {_revealDone?: boolean}} */ el) => {
         if (el._revealDone || (m3 && el.matches(ownMotion))) return;
 
         const tween = gsap.from(el, {
@@ -185,7 +186,7 @@ function initScrollReveals() {
 function initParallax() {
     if (!window.ScrollTrigger || prefersReducedMotion()) return;
 
-    document.querySelectorAll('.detail-banner-img, .profile-banner img').forEach(el => {
+    document.querySelectorAll('.detail-banner-img, .profile-banner img').forEach((/** @type {HTMLElement & {_parallaxDone?: boolean}} */ el) => {
         if (el._parallaxDone) return;
 
         const tween = gsap.to(el, {
@@ -218,7 +219,7 @@ function initSmoothCounter() {
         });
     }, { threshold: 0.5 });
 
-    document.querySelectorAll('.detail-stat-value, .profile-stat-num').forEach(el => {
+    document.querySelectorAll('.detail-stat-value, .profile-stat-num').forEach((/** @type {HTMLElement & {_counterDone?: boolean}} */ el) => {
         if (el._counterDone) return;
         el._counterDone = true;
         observer.observe(el);

@@ -1,3 +1,4 @@
+// @ts-check
 // A new AniRoll while this tab is open: scripts/deploy.sh writes version.json with the build's fingerprint,
 // and this tab knows its own from the address it loaded app.js from (?h=…). When they differ, a note offers
 // a reload. Asked when the tab comes back to the front and every 15 minutes while it is shown; never on

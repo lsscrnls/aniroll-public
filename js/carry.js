@@ -1,3 +1,4 @@
+// @ts-check
 // Arriving from the old address (old.example.com, see move/move.js): what this browser kept there comes along
 // in the fragment. A plain script, so it runs before the modules read the login. Only taken when the old
 // address really sent it (a link made up elsewhere can't log anyone in as someone else), and nothing already

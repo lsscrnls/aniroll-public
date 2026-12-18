@@ -1,3 +1,4 @@
+// @ts-check
 import { esc } from './store.js';
 
 // Styled replacement for <select class="glass-select">. The native select stays in the DOM,
@@ -120,14 +121,14 @@ export function enhanceSelect(select, { colors = null } = {}) {
         requestAnimationFrame(() => list?.classList.add('show'));
 
         list.addEventListener('mousemove', (e) => {
-            const opt = e.target.closest('.glass-menu-option');
+            const opt = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('.glass-menu-option'));
             if (opt && Number(opt.dataset.index) !== active) {
                 active = Number(opt.dataset.index);
                 list.querySelectorAll('.glass-menu-option').forEach((el, i) => el.classList.toggle('active', i === active));
             }
         });
         list.addEventListener('click', (e) => {
-            const opt = e.target.closest('.glass-menu-option');
+            const opt = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('.glass-menu-option'));
             if (opt) choose(Number(opt.dataset.index));
         });
         document.addEventListener('pointerdown', onOutside, true);

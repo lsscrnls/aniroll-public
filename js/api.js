@@ -2,6 +2,7 @@
 import { buildTasteProfile, tasteMatch } from './taste.js';
 import { dismissedIds } from './dismissed.js';
 import { statusLabel, getState } from './store.js';
+import { isDemo, isMutation, blocked, demoBlockedError } from './demo.js';
 
 const API_URL = 'https://graphql.anilist.co';
 
@@ -175,7 +176,7 @@ async function socialOrQueue(kind, vars, token, mutation = SOCIAL[kind]) {
     try {
         return { data: await query(mutation, vars, token) };
     } catch (err) {
-        if (!queueable(err)) throw err;
+        if (err?.demo || !queueable(err)) throw err;
         queueSocial(kind, vars);
         window.dispatchEvent(new CustomEvent(QUEUED_EVENT, { detail: { kind } }));
         return { queued: true };
@@ -188,7 +189,7 @@ let flushing = false;
 // Pushes queued changes once AniList answers again; called on start and every few minutes
 export async function flushPendingSaves(token) {
     // Not before the viewer is known: until then the queue can't tell whose changes are whose
-    if (!token || flushing || shouldHoldBackground() || accountId() === 'new') return 0;
+    if (!token || isDemo() || flushing || shouldHoldBackground() || accountId() === 'new') return 0;
     const list = loadPending();
     if (!list.length) return 0;
 
@@ -408,6 +409,15 @@ function aniListError(e, httpStatus) {
 }
 
 async function query(q, variables = {}, token = null) {
+    if (isDemo()) {
+        // Read-only: a write never leaves (and is never queued: callers re-throw err.demo)
+        if (isMutation(q)) { blocked(); throw demoBlockedError(); }
+        // The fixtures answer what is the demo viewer's own; the rest is public AniList data, asked without a login
+        const { answer } = await import('./demo-gql.js');
+        const data = answer(q, variables);
+        if (data) return data;
+        token = null;
+    }
     if (aniListOff) throw Object.assign(new Error('AniList isn’t answering right now'), { unavailable: true });
     if (isRateLimited()) throw rateLimitError();
     await takeRequestSlot();
@@ -462,6 +472,7 @@ const aniListDown = (err) => !err?.rateLimited && !err?.throttled
 const isVip = () => { try { return localStorage.getItem('aniroll_vip') === '1'; } catch { return false; } };
 
 async function fromServer(path, token, opts = {}) {
+    if (isDemo()) return null; // AniRoll's server knows no demo viewer
     const res = await fetch(path, { ...opts, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }, signal: AbortSignal.timeout(10000) });
     return res.ok ? res.json() : null;
 }
@@ -1002,6 +1013,7 @@ async function queryOrQueue(variables, token, queue, mutation) {
     try {
         return await query(mutation, variables, token);
     } catch (err) {
+        if (err?.demo) throw err; // the demo saves nothing, not even later
         // fetch fails with a TypeError when no answer came at all (Wi-Fi gone, a tunnel): kept, not lost
         if ((err instanceof TypeError || navigator.onLine === false) && queue) {
             queuePendingSave(variables);

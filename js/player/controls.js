@@ -1,3 +1,4 @@
+// @ts-check
 // The player's own controls, Material 3 Expressive in both designs (a video is always dark, so the
 // player uses the fixed colour roles of the scheme, which read the same in light and dark mode).
 // The seek bar is the same wave as every progress bar in AniRoll: wave up to where you are, a handle,
@@ -136,10 +137,13 @@ export function mountControls(root, video, { watchedAt = 0.9, runtime = () => 0,
     let dragging = false;
     let lastSubs = null;
     // The subtitle manager (js/player/subtitles.js), set once the file is known
+    /** @type {{ list: () => any[], current: () => any, select: (id?: any) => any, [k: string]: any }} */
     let subs = { list: () => [], current: () => null, select: () => {} };
     // The audio tracks (js/pages/play.js switches them with the server), set once the file is known
+    /** @type {{ list: () => any[], current: () => any, select: (id?: any) => any, [k: string]: any }} */
     let audio = { list: () => [], current: () => null, select: () => {} };
     // The quality steps (js/pages/play.js asks the server again) and the stats rows
+    /** @type {{ list: () => any[], current: () => any, select: (id?: any) => any, [k: string]: any }} */
     let quality = { list: () => [], current: () => null, select: () => {} };
     let stats = () => [];
     let statsTimer = 0;
@@ -819,7 +823,7 @@ export function mountControls(root, video, { watchedAt = 0.9, runtime = () => 0,
                 if (menuPage !== 'main') showPage('main', true);
                 else { closeMenu(); settingsBtn.focus(); }
             }
-            const into = /** @type {HTMLElement} */ (document.activeElement)?.closest?.('.pl-menu-row');
+            const into = /** @type {HTMLElement | null | undefined} */ (/** @type {HTMLElement} */ (document.activeElement)?.closest?.('.pl-menu-row'));
             if (ev.key === 'ArrowRight' && into) { ev.preventDefault(); showPage(into.dataset.page); }
             if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
                 ev.preventDefault();
@@ -933,7 +937,7 @@ export function mountControls(root, video, { watchedAt = 0.9, runtime = () => 0,
                     resolve(choice);
                 };
                 box.addEventListener('click', (ev) => {
-                    const b = ev.target.closest('[data-resume]');
+                    const b = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-resume]'));
                     ev.stopPropagation();
                     if (b) done(b.dataset.resume);
                 });
@@ -951,7 +955,7 @@ export function mountControls(root, video, { watchedAt = 0.9, runtime = () => 0,
                 root.appendChild(box);
                 root.classList.add('has-resume');
                 // Not out of a dialog already open over the player: its keys would reach the player
-                if (!document.activeElement?.closest?.('.modal-backdrop')) box.querySelector('[data-resume="continue"]').focus();
+                if (!document.activeElement?.closest?.('.modal-backdrop')) /** @type {HTMLElement} */ (box.querySelector('[data-resume="continue"]')).focus();
             });
         },
         // { list() -> [{ id: 'auto' | 'max' | bps, label }], current(), select(id), test()? } (test: "Test speed" under the steps)

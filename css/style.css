@@ -4106,6 +4106,53 @@ body.player-open .cursor { display: none !important; }
 .pl-party-why { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pl-party-empty { padding: 8px 16px; font-size: 0.9rem; color: rgba(255,255,255,0.7); }
 .pl-party-end { color: var(--danger); }
+/* Watch Party playback in step (js/player/partysync.js): how it stands, under the back button */
+.pl-sync {
+    position: absolute;
+    top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+    left: max(16px, env(safe-area-inset-left));
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 32px);
+    transition: opacity var(--duration) var(--m3-gentle);
+}
+.pl-sync-pill, .pl-sync-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--pl-surface);
+    color: #fff;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.pl-sync-act { background: #fff; color: #111; }
+.pl-sync-act[hidden], .pl-sync-follow[hidden] { display: none; }
+.pl-sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success, #4caf50); }
+.pl-sync:is([data-status="catchup"], [data-status="waiting"], [data-status="episode"]) .pl-sync-dot { background: var(--warning); }
+.pl-sync:is([data-status="hostpaused"], [data-status="hoststall"], [data-status="held"], [data-status="lost"], [data-status="off"]) .pl-sync-dot { background: rgba(255,255,255,0.55); }
+.pl-sync-follow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--pl-surface);
+    color: #fff;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+/* In step or hosting it fades with the controls; anything to act on stays */
+.player.is-idle .pl-sync:is([data-status="sync"], [data-status="hosting"], [data-status="off"]) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pl-party-note, .pl-party-panel { animation: none; } }
 .player-title { min-width: 0; flex: 1; }
 .player-show { font-weight: 700; font-size: 1.15rem; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

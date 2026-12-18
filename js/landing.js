@@ -1,3 +1,4 @@
+// @ts-check
 import { prefersReducedMotion, lenisScrollTo } from './animations.js';
 import { SEEDS, SHOW_SEED, previewSeed, reveal } from './design.js';
 
@@ -54,34 +55,23 @@ export function renderParty() {
             </div>
         </figure>
     </section>
-    <section class="lp-discord" aria-labelledby="lp-discord-title">
-        <figure class="lp-presence" aria-label="AniRoll in a Discord profile">
-            <div class="lp-presence-kicker">Watching AniRoll</div>
-            <div class="lp-presence-row">
-                <span class="lp-presence-cover" aria-hidden="true"><img class="lp-presence-badge" src="icons/icon-192.png" alt=""></span>
-                <div class="lp-presence-text">
-                    <div class="lp-presence-app">AniRoll</div>
-                    <div class="lp-presence-show">Frieren</div>
-                    <div class="lp-presence-state">Episode 5 of 28 · Watch Party</div>
-                    <div class="lp-presence-time"><span>05:12</span><span class="lp-presence-bar" aria-hidden="true"><span></span></span><span>23:40</span></div>
-                </div>
-            </div>
-            <span class="lp-presence-btn">Join the Watch Party</span>
-            <span class="lp-presence-btn">View on AniRoll</span>
-        </figure>
-        <div class="lp-discord-text">
-            <h2 class="landing-tour-title" id="lp-discord-title">Your Discord shows it too</h2>
-            <p class="landing-tour-sub">With AniRoll for Discord, friends see what you watch: the show with its cover, the episode and the time left. In a Watch Party, they join with one click.</p>
-            <ul class="lp-party-points">
-                <li>Chrome, Brave, Edge, Vivaldi and Firefox, on Windows, macOS and Linux</li>
-                <li>Set up in a minute from Settings → Discord</li>
-                <li>Stays on your computer: nothing goes through AniRoll’s server</li>
-            </ul>
+    ${renderMore()}`;
+}
+
+// The four smaller things, one compact row instead of a section each: Jellyfin tracking, friends, the Discord
+// extension and the colour themes (its swatches still turn the page into that palette for a look, see initLanding)
+const SWATCH_SHAPES = ['cookie9', 'flower', 'clover4', 'cookie12', 'sunny', 'arch', 'burst', 'squircle'];
+export function renderMore() {
+    const swatches = SEEDS.filter(x => x.hex !== SHOW_SEED).slice(0, 6).map((x, i) =>
+        `<button type="button" class="lp-swatch lp-shape-${SWATCH_SHAPES[i % SWATCH_SHAPES.length]}" style="--c:${x.hex}" data-preview-seed="${x.hex}" aria-pressed="false" aria-label="${x.name}" title="${x.name}"></button>`).join('');
+    return `<section class="lp-also" aria-label="More features">
+        <p><strong>Tracked from your Jellyfin</strong>Watch on your server, in any app, and the episode lands on your AniList by itself.</p>
+        <p><strong>Friends in the loop</strong>See what the people you follow are watching, reply, like and compare lists.</p>
+        <p><strong>AniRoll for Discord</strong>Friends see the show, episode and time left, and join a Watch Party in one click. Chrome, Brave, Edge, Vivaldi and Firefox; stays on your computer.</p>
+        <div class="lp-also-colour" role="group" aria-label="Try a palette">
+            <p><strong>In the colours of what you watch</strong>The cover becomes your wallpaper and every surface follows. Or pick a palette of your own:</p>
+            <div class="lp-swatches"><button type="button" class="lp-swatch-reset" data-preview-seed="" aria-pressed="true">From the show</button>${swatches}</div>
         </div>
-    </section>
-    <section class="lp-also">
-        <p><strong>Tracked from your own Jellyfin.</strong> Watch on your server, in any app, and the episode lands on your AniList by itself.</p>
-        <p><strong>Friends in the loop.</strong> See what the people you follow are watching, reply, like and compare lists.</p>
     </section>`;
 }
 // The invite shows a real cover: the first trending show the page loaded anyway
@@ -89,31 +79,9 @@ export function fillInvite(root, media) {
     const m = media.find(x => x.coverImage?.large);
     if (!m) return;
     const url = `url("${m.coverImage.large.replace(/"/g, '')}")`;
-    for (const el of root.querySelectorAll('.lp-invite-cover, .lp-presence-cover')) el.style.backgroundImage = url;
+    for (const el of root.querySelectorAll('.lp-invite-cover')) el.style.backgroundImage = url;
     const title = m.title?.english || m.title?.romaji;
-    if (title) for (const el of root.querySelectorAll('.lp-invite-show, .lp-presence-show')) el.textContent = title;
-    // The Discord status counts the show's own episodes
-    const state = root.querySelector('.lp-presence-state');
-    if (state) state.textContent = `Episode 5${m.episodes > 5 ? ` of ${m.episodes}` : ''} · Watch Party`;
-}
-
-// Material 3 takes its colours from the show you watched last: the clip shows it, and each shape below it
-// turns the whole page into its palette for a look (nothing is kept)
-const SWATCH_SHAPES = ['cookie9', 'flower', 'clover4', 'cookie12', 'sunny', 'arch', 'burst', 'squircle'];
-export function renderColour() {
-    return `<section class="lp-colour">
-        <div class="lp-colour-text">
-            <h2 class="landing-tour-title">In the colours of what you watch</h2>
-            <p class="landing-tour-sub">Finish an episode and AniRoll takes on its colours: the cover becomes your wallpaper, every surface follows. Or pick a palette of your own.</p>
-            <div class="lp-swatches" role="group" aria-label="Try a palette">
-                <button type="button" class="lp-swatch-reset" data-preview-seed="" aria-pressed="true">From the show</button>
-                ${SEEDS.filter(x => x.hex !== SHOW_SEED).map((x, i) => `<button type="button" class="lp-swatch lp-shape-${SWATCH_SHAPES[i % SWATCH_SHAPES.length]}" style="--c:${x.hex}" data-preview-seed="${x.hex}" aria-pressed="false" aria-label="${x.name}" title="${x.name}"></button>`).join('')}
-            </div>
-        </div>
-        <div class="lp-colour-frame" style="background-image:url(media/m3.jpg)">
-            <video class="landing-video" src="media/m3.mp4" poster="media/m3.jpg" muted loop playsinline preload="none" aria-label="AniRoll taking on the colours of a show"></video>
-        </div>
-    </section>`;
+    if (title) for (const el of root.querySelectorAll('.lp-invite-show')) el.textContent = title;
 }
 
 // Anime DNA without logging in: a picture beside the words, made-up viewers to flip through and a field for
@@ -198,14 +166,8 @@ export function initLanding(root) {
     let current = 0;
     let raf = 0;
 
-    const designVideos = [...root.querySelectorAll('.lp-colour video')];
     function syncPlayback() {
         if (reduce) return;
-        designVideos.forEach(v => {
-            if (!visible.get(v)) return v.pause();
-            if (v.preload === 'none') v.preload = 'auto';
-            play(v);
-        });
         if (stageVideo) visible.get(stageVideo) ? play(stageVideo) : stageVideo.pause();
         const v = videos[current];
         if (v) visible.get(tourFrame) ? play(v) : v.pause();
@@ -261,7 +223,7 @@ export function initLanding(root) {
     });
 
     if (reduce) {
-        [...videos, ...designVideos].forEach(v => { v.controls = true; });
+        videos.forEach(v => { v.controls = true; });
         if (stageVideo) stageVideo.controls = true;
     } else {
         // One after another; the bar under the active item shows how far its clip is
@@ -278,7 +240,6 @@ export function initLanding(root) {
     // (hidden-until-scrolled sections showed as blank space in find-in-page, anchors and screenshots)
     if (stageVideo) io.observe(stageVideo);
     if (tourFrame) io.observe(tourFrame);
-    designVideos.forEach(v => io.observe(v));
     // The DNA section loads its code and examples only when it comes near
     const dnaSection = root.querySelector('.lp-dna');
     if (dnaSection) {

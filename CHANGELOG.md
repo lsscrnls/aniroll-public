@@ -2,6 +2,15 @@
 
 What changed in AniRoll, newest first: the same as "What's new" in the app. Current release: 2.0.1.1.
 
+## 18 December 2026 – Watch Parties in step, airing alerts and a sharper Roll
+
+- In a **Watch Party** the player now follows the host: play, pause, seeking and speed. Late joiners jump to where the host is, and a small badge shows whether you are in step. Switch it off per device with **Follow host**.
+- New **Airing alerts** (Settings, Lists): hear when an episode of a show on your Watching or Planning list is about to air or just aired, in your notifications and, if you allow it, as a browser notification while AniRoll is open.
+- **Roll** can pick for the time you have (about 25, 50 or 100 minutes) or a mood, and titles you rolled recently stay out of the next rolls.
+- A stream that never starts now ends in a clear error with **Try again**, and when an episode is not in Jellyfin you can pick another one right away.
+- The landing page shows only airing shows under Trending, with tidy titles, and the extras sit in one compact row.
+- New: **try AniRoll without an account**. Press **Try the demo** on the start page (or open **aniroll.app/#/demo**) and look around a made-up list with Calendar, Roll, Match and DNA. It is read-only: nothing is saved, no account is touched, and **Exit demo** clears everything it stored.
+
 ## 15 December 2026 – Small fixes and touchups
 
 - The **What's new** pop-up has its own background again, and its text and button stay inside it.

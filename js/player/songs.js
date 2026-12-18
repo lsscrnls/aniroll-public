@@ -1,3 +1,4 @@
+// @ts-check
 // Songs in the player: the episode's opening and ending (AnimeThemes, through api/songs.js), and
 // "What's this song?" for one in the middle of it — 12 s of the video's own sound, made into a signature
 // here (js/player/songsig.js) and recognized through our server, so Shazam never sees who asked.
@@ -49,14 +50,14 @@ const taps = new WeakMap();
 const nativeHls = (video) => /\.m3u8(\?|$)/i.test(video.currentSrc || '');
 // Whether "What's this song?" can work here at all: offered only then
 export function canListen(video) {
-    return !nativeHls(video) && !!(window.AudioContext || window.webkitAudioContext);
+    return !nativeHls(video) && !!(window.AudioContext || /** @type {any} */ (window).webkitAudioContext);
 }
 
 function tapFor(video) {
     let tap = taps.get(video);
     if (tap) return tap;
     if (nativeHls(video)) return null;
-    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
     if (!Ctx) return null;
     const ctx = new Ctx();
     const source = ctx.createMediaElementSource(video);
@@ -69,6 +70,7 @@ function tapFor(video) {
 }
 
 // 12 s of what plays, at 16 kHz mono. onProgress(0..1) while it listens
+/** @param {HTMLVideoElement} video @param {{ onProgress?: (p: number) => void, signal?: AbortSignal }} [opts] */
 async function record(video, { onProgress, signal } = {}) {
     const tap = tapFor(video);
     if (!tap) throw Object.assign(new Error('cannot tap'), { cannotTap: true });

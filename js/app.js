@@ -12,7 +12,8 @@ import { refreshPendingStatus, refreshJellyfinStatus } from './status.js';
 import { applyDesign, savedLook } from './design.js';
 import { startPresence } from './presence.js';
 import { watchForUpdate } from './update.js';
-import { accounts, rememberAccount, switchAccount, addAccount, finishInPopup, resumeAfterCancelledAdd, signOut, dataNoteDue } from './accounts.js';
+import { accounts, rememberAccount, switchAccount, addAccount, finishInPopup, resumeAfterCancelledAdd, signOut, dataNoteDue, clearOwnKeys } from './accounts.js';
+import { isDemo, enterDemo, installGuard, DEMO_FLAG, DEMO_TOKEN } from './demo.js';
 
 // This build's fingerprint, from the address app.js was loaded from (scripts/fingerprint.js); 'dev' on localhost
 const BUILD = new URL(import.meta.url).searchParams.get('h');
@@ -44,6 +45,25 @@ window.addEventListener('unhandledrejection', e => reportError(e.reason));
 async function init() {
     // The "Add account" window back from AniList: hand the token over and close, nothing else starts here
     if (finishInPopup()) return;
+    // The demo: entered by the address #/demo, only without an account (the page reloads into it)
+    let demoHint = false;
+    if (location.hash === '#/demo') {
+        if (!isLoggedIn()) { enterDemo(); return; }
+        history.replaceState(null, '', location.pathname + location.search + '#/');
+        demoHint = true;
+    }
+    // A real login came in while the demo flag is set (or the flag outlived the demo): nothing of the demo stays.
+    // Before handleOAuthCallback, so the incoming token is stored on a clean slate
+    if (localStorage.getItem(DEMO_FLAG) && (localStorage.getItem('aniroll_token') !== DEMO_TOKEN || location.hash.includes('access_token'))) {
+        const real = location.hash.includes('access_token') ? null : localStorage.getItem('aniroll_token');
+        const realUser = real ? localStorage.getItem('aniroll_user') : null;
+        clearOwnKeys(); // takes the demo's session along; a real one is put back below
+        localStorage.removeItem(DEMO_FLAG);
+        if (real) { localStorage.setItem('aniroll_token', real); if (realUser) localStorage.setItem('aniroll_user', realUser); }
+    }
+    const demo = isDemo();
+    // Before anything else touches the network: AniRoll's own server is never asked in the demo
+    if (demo) { installGuard(); document.documentElement.dataset.demo = ''; }
     // Before anything writes to storage: did this browser know the old layout?
     const returning = noteVisitor();
     applyTheme(getTheme());
@@ -67,20 +87,26 @@ async function init() {
         // With a cached user we render right away and refresh the viewer in the background.
         // A fresh cache skips the request entirely — it ran on every single page load before.
         const cacheAge = Date.now() - Number(localStorage.getItem('aniroll_user_ts') || 0);
-        if (!cached || cacheAge > 10 * 60 * 1000) {
+        if (!demo && (!cached || cacheAge > 10 * 60 * 1000)) {
             const viewer = loadViewer();
             if (!cached && !(await viewer)) return;
         }
     }
 
     // At most 100 people at once: a seat first, or the waiting page until one is free
-    if (isLoggedIn()) await takeSeat();
+    if (isLoggedIn() && !demo) await takeSeat();
 
     setupRoutes();
     setupNav();
     setupSearch();
     // Before the first page: it says what is on screen
-    startPresence();
+    if (!demo) startPresence();
+    // Before the first page too: a Watch Party's players play in step with the host's (loaded once a party plays)
+    document.addEventListener('aniroll:playing', (ev) => {
+        if (!localStorage.getItem('aniroll_watchparty') && !localStorage.getItem('aniroll_joined_party')) return;
+        const detail = /** @type {CustomEvent} */ (ev).detail;
+        import('./player/partysync.js').then(m => m.startPartySync(detail)).catch(() => { /* plays on its own */ });
+    });
     // Before the router: the first page is where going back stops
     initBackNav();
     initKeyHelp();
@@ -88,19 +114,22 @@ async function init() {
     if (savedLook()) await import('./touches.js').then(m => m.startTouches()).catch(() => { /* not essential */ });
     startRouter();
     watchForUpdate(BUILD);
-    if (isLoggedIn() && dataNoteDue()) {
+    if (isLoggedIn() && !demo && dataNoteDue()) {
         toast('Your data, your call: Settings → Account deletes everything AniRoll keeps for your account', 'info',
             { action: { label: 'Show', run: () => navigate('/settings?tab=account') }, stay: true });
     }
     initAnimations();
-    setupWhatsNew(returning);
+    setupWhatsNew(returning, demo);
+    if (demoHint) toast('Log out to try the demo.', 'info');
+    if (demo) import('./demo-ui.js').then(m => m.mountDemoUi()).catch(() => { /* the demo works without its banner */ });
+    if (isLoggedIn() && !demo && localStorage.getItem('aniroll_airing_alerts') === 'on') import('./airing-notify.js').then(m => m.start()).catch(() => { /* not essential */ });
 
     // Guests of a Watch Party keep syncing with the host on every page, not only on /watchparty
-    if (isLoggedIn() && localStorage.getItem('aniroll_joined_party')) {
+    if (isLoggedIn() && !demo && localStorage.getItem('aniroll_joined_party')) {
         import('./pages/watchparty.js').then(m => m.initGuestSync());
     }
     // Hosts get their running party back on a second device, and a pill leading back to it
-    if (isLoggedIn()) {
+    if (isLoggedIn() && !demo) {
         import('./pages/watchparty.js').then(async m => {
             if (!localStorage.getItem('aniroll_watchparty')) await m.restoreHostParty();
             m.renderPartyPill();
@@ -109,16 +138,16 @@ async function init() {
         });
     }
     // The Jellyfin connection belongs to the AniList account, so pull it in on this device
-    if (isLoggedIn()) {
+    if (isLoggedIn() && !demo) {
         import('./jellyfin.js').then(async m => {
             await m.loadAccountConfig();
             setupJellyfinLive();
         });
     }
-    if (isLoggedIn()) setupPendingSaveRetry();
-    if (isLoggedIn()) setTimeout(offerPasskey, 4000);
-    if (isLoggedIn()) setupJellyfinPull();
-    if (isLoggedIn()) import('./drift.js').then(m => m.startDrift()).catch(() => { /* not essential */ });
+    if (isLoggedIn() && !demo) setupPendingSaveRetry();
+    if (isLoggedIn() && !demo) setTimeout(offerPasskey, 4000);
+    if (isLoggedIn() && !demo) setupJellyfinPull();
+    if (isLoggedIn() && !demo) import('./drift.js').then(m => m.startDrift()).catch(() => { /* not essential */ });
     import('./touches.js').then(m => m.startTouches()).catch(() => { /* not essential */ });
     watchMaintenanceMode();
 }
@@ -346,6 +375,8 @@ async function loadViewer() {
 }
 
 function setupRoutes() {
+    // The demo is entered before the router starts (init); a #/demo that still gets here just goes Home
+    route('/demo', () => { history.replaceState(null, '', location.pathname + location.search + '#/'); navigate('/'); });
     route('/', async (ctx) => {
         const { render, loadLandingTrending } = await import('./pages/home.js');
         const cleanup = await render(ctx);
@@ -590,7 +621,7 @@ function setupNav() {
 
 // "What's new": a quiet entry in the profile menu (and under the landing page), marked while
 // something is unread; the one-time notice about the moved tabs for returning visitors
-function setupWhatsNew(returning) {
+function setupWhatsNew(returning, demo = false) {
     // On <html>, so links rendered later (the landing page) are marked too
     document.documentElement.classList.toggle('whatsnew-unread', hasUnread());
     document.addEventListener('click', (e) => {
@@ -599,7 +630,7 @@ function setupWhatsNew(returning) {
         document.getElementById('user-dropdown')?.setAttribute('hidden', '');
         openChangelog();
     });
-    maybeShowMoveNotice(returning);
+    if (!demo) maybeShowMoveNotice(returning);
 }
 
 function setupSearch() {

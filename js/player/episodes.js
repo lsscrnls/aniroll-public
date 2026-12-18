@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from '../api.js';
 import { esc, titlePref, toast } from '../store.js';
 import { getToken } from '../auth.js';
@@ -107,11 +108,11 @@ export function openEpisodes(media, base, { current = 0 } = {}) {
 
     // The episode already playing: nothing to load, just back to it
     list.addEventListener('click', (ev) => {
-        if (ev.target.closest('.ep-row.is-current')) { ev.preventDefault(); close(); }
+        if (/** @type {Element} */ (ev.target).closest('.ep-row.is-current')) { ev.preventDefault(); close(); }
     });
 
     box.querySelector('.ep-seasons').addEventListener('click', async (ev) => {
-        const btn = ev.target.closest('[data-season]');
+        const btn = /** @type {HTMLButtonElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-season]'));
         if (!btn) return;
         btn.disabled = true;
         try {

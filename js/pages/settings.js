@@ -10,11 +10,13 @@ import { mountPresenceSettings } from '../presence.js';
 import { accounts, switchAccount, addAccount, deleteMyData } from '../accounts.js';
 import { ambientOn, setAmbient } from '../player/ambient.js';
 import { soundsOn, setSounds } from '../sound.js';
+import { airingAlertsOn, setAiringAlerts, permission } from '../airing-notify.js';
 import { recapOn, setRecap } from '../player/recap.js';
 import { accountState, saveAccountState } from '../accountstate.js';
+import { isDemo } from '../demo.js';
 import { hiddenList, setDismissed, syncDismissed } from '../dismissed.js';
 
-const SETTINGS_TABS = [
+const ALL_SETTINGS_TABS = [
     { key: 'appearance', label: 'Appearance' },
     { key: 'lists', label: 'Lists' },
     { key: 'party', label: 'Watch Party' },
@@ -22,6 +24,9 @@ const SETTINGS_TABS = [
     { key: 'discord', label: 'Discord' },
     { key: 'account', label: 'Account' },
 ];
+// The demo has no server side to set up: only the device settings stay
+const DEMO_TABS = ['appearance', 'lists'];
+const SETTINGS_TABS = isDemo() ? ALL_SETTINGS_TABS.filter(t => DEMO_TABS.includes(t.key)) : ALL_SETTINGS_TABS;
 
 export async function render({ content, query }) {
     const theme = getTheme();
@@ -72,6 +77,9 @@ export async function render({ content, query }) {
             ${isLoggedIn() ? card('Share my calendar', 'Off unless you turn it on', `
                 <label class="settings-choice"><input type="checkbox" id="toggle-calshare">
                     <span>People who follow you see what you are watching in their calendar (Calendar → Friends)</span></label>`) : ''}
+            ${isLoggedIn() ? card('Airing alerts', 'Only while AniRoll is open in a tab', `
+                <label class="settings-choice"><input type="checkbox" id="toggle-airing" ${airingAlertsOn() ? 'checked' : ''}>
+                    <span>Tell me when an episode of a show on my Watching or Planning list is about to air or has just aired<small id="airing-hint">${airingHint()}</small></span></label>`) : ''}
             ${isLoggedIn() ? card('Show when I\'m watching', 'Off unless you turn it on', `
                 <label class="settings-choice"><input type="checkbox" id="toggle-liveshare">
                     <span>While you watch in AniRoll or Jellyfin, people who follow you see the show and episode under Live now on Social</span></label>`) : ''}
@@ -206,6 +214,11 @@ export async function render({ content, query }) {
     accountSwitch('toggle-calshare', 'calshare', 'Your calendar is shared with the people who follow you', 'Your calendar is no longer shared');
     accountSwitch('toggle-liveshare', 'liveshare', 'People who follow you see what you are watching', 'What you watch is no longer shown');
 
+    document.getElementById('toggle-airing')?.addEventListener('change', async (e) => {
+        await setAiringAlerts(e.target.checked);
+        const hint = document.getElementById('airing-hint');
+        if (hint) hint.textContent = airingHint();
+    });
     document.getElementById('toggle-friends-status')?.addEventListener('change', (e) => {
         localStorage.setItem('aniroll_friends_status', e.target.checked ? 'on' : 'off');
         toast(e.target.checked ? 'Friends status enabled' : 'Friends status disabled', 'success');
@@ -1002,4 +1015,13 @@ async function mountHidden(box) {
         toast('It shows up again', 'success');
     });
     await more();
+}
+
+// What the airing alerts will do on this browser, as far as it can tell
+function airingHint() {
+    const p = permission();
+    if (p === 'granted') return 'Also as a system notification while the tab is in the background.';
+    if (p === 'denied') return 'System notifications are blocked for this site: alerts show here and in your notifications only.';
+    if (p === 'unsupported') return 'This browser has no system notifications: alerts show here and in your notifications only.';
+    return 'The browser asks once whether it may show system notifications.';
 }

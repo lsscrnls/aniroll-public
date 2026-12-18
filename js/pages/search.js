@@ -1,3 +1,4 @@
+// @ts-check
 import * as api from '../api.js';
 import { enhanceSelect } from '../select.js';
 import { renderMediaCard, getState, esc, emptyIcon, renderPageSwitch } from '../store.js';
@@ -91,10 +92,10 @@ export async function render({ content, query: params }) {
             page,
             perPage: 24,
             type: currentType,
-            sort: [document.getElementById('browse-sort')?.value || sort],
+            sort: [/** @type {HTMLInputElement | null} */ (document.getElementById('browse-sort'))?.value || sort],
         };
 
-        const searchVal = document.getElementById('browse-search')?.value?.trim();
+        const searchVal = /** @type {HTMLInputElement | null} */ (document.getElementById('browse-search'))?.value?.trim();
         if (searchVal && searchVal.length > 0 && searchVal.length < 4) {
             const grid = document.getElementById('browse-grid');
             if (grid) {
@@ -106,10 +107,10 @@ export async function render({ content, query: params }) {
         }
         if (searchVal) vars.search = searchVal;
 
-        const genreVal = document.getElementById('browse-genre')?.value;
+        const genreVal = /** @type {HTMLInputElement | null} */ (document.getElementById('browse-genre'))?.value;
         if (genreVal) vars.genre_in = [genreVal];
         if (tag) vars.tag_in = [tag];
-        const adultVal = document.getElementById('browse-adult')?.value;
+        const adultVal = /** @type {HTMLInputElement | null} */ (document.getElementById('browse-adult'))?.value;
         if (adultVal === 'none') vars.isAdult = false;
         else if (adultVal === 'only') vars.isAdult = true;
 
@@ -127,7 +128,7 @@ export async function render({ content, query: params }) {
                     if (!grid.isConnected) return document.removeEventListener(HIDDEN_EVENT, onHidden);
                     const card = grid.querySelector(`.media-card[data-id="${ev.detail.id}"]`);
                     if (!card || !ev.detail.on) return card?.classList.remove('is-hidden');
-                    if (document.getElementById('browse-search')?.value?.trim()) card.classList.add('is-hidden');
+                    if (/** @type {HTMLInputElement | null} */ (document.getElementById('browse-search'))?.value?.trim()) card.classList.add('is-hidden');
                     else card.remove();
                 };
                 document.addEventListener(HIDDEN_EVENT, onHidden);
@@ -180,7 +181,7 @@ export async function render({ content, query: params }) {
     document.getElementById('browse-genre')?.addEventListener('change', () => loadResults(1));
     document.getElementById('browse-tag')?.addEventListener('click', e => {
         tag = '';
-        e.currentTarget.parentElement.remove();
+        /** @type {HTMLElement} */ (e.currentTarget).parentElement.remove();
         loadResults(1);
     });
     document.getElementById('load-more-btn')?.addEventListener('click', () => loadResults(currentPage + 1, true));

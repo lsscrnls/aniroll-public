@@ -4,16 +4,18 @@ import { openDialog, showScorePrompt } from '../a11y.js';
 import { isLoggedIn, getToken } from '../auth.js';
 import { getActiveParty, startPartyFromPick, openPartyPicker } from './watchparty.js';
 import { lenisScrollTo, stopLenis, startLenis } from '../animations.js';
-import { renderHeadline, renderTour, renderColour, renderMachine, renderParty, renderDnaTry, fillInvite, initLanding } from '../landing.js';
+import { renderHeadline, renderTour, renderMachine, renderParty, renderDnaTry, fillInvite, initLanding } from '../landing.js';
 import { renderCinema, stop as stopCinema } from '../home-cinema.js';
 import { setDismissed, syncDismissed, dismissedIds } from '../dismissed.js';
 import { vipDevice, passkeysSupported } from '../passkeys.js';
+import { isDemo, enterDemo, blocked } from '../demo.js';
 
 export async function render({ content }) {
     if (!isLoggedIn()) {
         content.innerHTML = renderLanding();
         // What search engines show for the front page (the same as index.html's), not the headline
         document.title = 'AniRoll · Anime tracker for AniList: roll, track, watch together';
+        content.querySelector('[data-demo-start]')?.addEventListener('click', () => enterDemo());
         return initLanding(content);
     }
 
@@ -39,7 +41,8 @@ export async function render({ content }) {
     initFriendsTabs();
     initFriendsRowActions(token);
 
-    const removeFab = addWatchPartyFab();
+    // No Watch Party in the demo: nobody to watch with
+    const removeFab = isDemo() ? () => {} : addWatchPartyFab();
     const stopNow = mountNowPlaying();
     return () => {
         removeFab();
@@ -360,6 +363,7 @@ async function loadContinueWatching(token) {
             const entry = byId.get(Number(btn.dataset.entryId));
             const max = entry?.media.episodes;
             if (!entry || (max && entry.progress >= max)) return;
+            if (isDemo()) { blocked(); return; }
 
             entry.progress++;
             emitWatched(entry.media, entry.progress);
@@ -813,6 +817,7 @@ function renderLanding() {
                 <p class="landing-sub">Let AniRoll pick tonight’s show from your Planning list, follow every airing, watch with friends and play from your own Jellyfin. Your AniList keeps up by itself.</p>
                 <div class="lp-actions">
                     <button class="lp-btn lp-btn-filled" data-login>Get started with AniList</button>
+                    <button class="lp-btn lp-btn-tonal" type="button" data-demo-start>Try the demo</button>
                     <button class="lp-btn lp-btn-tonal" type="button" data-scroll-to="lp-tour">See what’s inside</button>
                     ${vipDevice() && passkeysSupported() ? '<button class="lp-btn lp-btn-tonal" type="button" data-passkey-login>Sign in with a passkey</button>' : ''}
                 </div>
@@ -822,7 +827,6 @@ function renderLanding() {
         ${renderTour()}
         ${renderDnaTry()}
         ${renderParty()}
-        ${renderColour()}
         <div id="trending-preview">
             <div class="section-header">
                 <h2 class="section-title">Trending now</h2>
@@ -834,13 +838,34 @@ function renderLanding() {
 }
 
 export function loadLandingTrending() {
-    api.getTrending('ANIME', 1, 15).then(media => {
+    // Currently airing only: movies and ONAs without a next episode have nothing to follow. Asks for more than
+    // it shows because the filter drops some; falls back to the plain list if too few are airing
+    api.getTrending('ANIME', 1, 40).then(all => {
+        const airing = all.filter(m => m.nextAiringEpisode && m.status === 'RELEASING');
+        const media = (airing.length >= 6 ? airing : all).slice(0, 15);
         const page = document.querySelector('.lp');
         if (page) fillInvite(page, media);
         const el = document.getElementById('landing-trending');
-        if (el) el.innerHTML = media.map(m => `<div style="flex:0 0 150px">${renderMediaCard(m)}</div>`).join('');
+        if (el) {
+            el.innerHTML = media.map(m => `<div style="flex:0 0 150px">${renderMediaCard({ ...m, title: shortTitle(m.title) })}</div>`).join('');
+            // A title cut by the two-line limit is one hover away in full
+            el.querySelectorAll('.media-card').forEach(card => {
+                const m = media.find(x => String(x.id) === card.dataset.id);
+                const t = card.querySelector('.media-card-title');
+                if (m && t) t.title = shortTitle(m.title).userPreferred;
+            });
+        }
         setupTryRoll(media);
     }).catch(landingOffline);
+}
+
+// The shorter of the English and romaji titles (long subtitles make the card unreadable), kept in every slot
+// so the card's own title setting can't bring the long one back
+function shortTitle(t) {
+    const names = [t?.english, t?.romaji, t?.userPreferred].filter(Boolean);
+    if (!names.length) return t;
+    const best = names.reduce((a, b) => (b.length < a.length ? b : a));
+    return { ...t, userPreferred: best, english: best, romaji: best, native: best };
 }
 
 // AniList didn't answer: say so where the shows would be, with a way to ask again, instead of skeletons forever

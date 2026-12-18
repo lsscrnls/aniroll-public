@@ -56,6 +56,14 @@ async function idle(page, max = 3000) {
     await page.waitForFunction(q => window.__e2eIdle ? window.__e2eIdle(q) : true, QUIET_MS, { timeout: max, polling: 60 }).catch(() => { /* the old fixed wait */ });
 }
 
+// A state instead of a fixed wait, for the player checks: `until` waits in the page, `untilTrue` for what only
+// the test sees (the mock's calls). Neither fails: the check that follows reports what it finds, as it did
+// after the fixed wait. A wait that stays fixed is one that tests time itself (a timer, a negative result).
+const until = (p, fn, arg = null, timeout = 5000) => p.waitForFunction(fn, arg, { timeout, polling: 60 }).catch(() => { /* the check reports it */ });
+async function untilTrue(fn, timeout = 5000) {
+    for (const end = Date.now() + timeout; Date.now() < end && !fn();) await new Promise(r => setTimeout(r, 60));
+}
+
 function staticServer() {
     const server = http.createServer((req, res) => {
         const url = decodeURIComponent(req.url.split('?')[0]);
@@ -1505,7 +1513,7 @@ function staticServer() {
         await p.waitForFunction(() => window.__activities.some(a => a?.timestamps), null, { timeout: 5000 }).catch(() => {});
         const playingNow = await p.evaluate(() => window.__activities.filter(a => a?.timestamps).at(-1));
         await p.evaluate(() => document.getElementById('player-video').pause());
-        await p.waitForTimeout(800);
+        await p.waitForTimeout(800); // the app's Discord activity follows pause after a delay of its own: a time the test must let pass
         const paused = await p.evaluate(() => window.__activities.at(-1));
         // On Home, away from any show: still a link, to the site itself
         await p.evaluate(() => { location.hash = '#/'; });
@@ -1542,14 +1550,14 @@ function staticServer() {
         await p.waitForSelector('.toast', { timeout: 5000 }).catch(() => {});
         const first = await p.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join('|'));
         await p.reload();
-        await p.waitForTimeout(1500);
+        await p.waitForTimeout(1500); // nothing may show after the reload: a negative result needs the time to pass
         const again = await p.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join('|'));
         // The Chrome Web Store has the newest version by now: Settings sends there instead of the download
         await p.route(`${base}/api/discord/store`, route => route.fulfill({ contentType: 'application/json', body: '{"chrome":"1.0.2"}' }));
         await p.goto(base + '/#/settings?tab=discord');
         await p.waitForSelector('.dc-step a[href*="chromewebstore.google.com"]', { timeout: 5000 }).catch(() => {});
         await p.waitForSelector('.dc-step', { timeout: 5000 }).catch(() => {});
-        await p.waitForTimeout(500);
+        await until(p, () => document.querySelectorAll('.dc-step-title')[1]?.textContent);
         const step = await p.evaluate(() => ({ title: document.querySelectorAll('.dc-step-title')[1]?.textContent || '', done: document.querySelectorAll('.dc-step')[1]?.classList.contains('is-done'),
             extTitle: document.querySelectorAll('.dc-step-title')[0]?.textContent || '', extDone: document.querySelectorAll('.dc-step')[0]?.classList.contains('is-done'),
             store: !!document.querySelector('.dc-step a[href*="chromewebstore.google.com"]'), zip: !!document.querySelector('.dc-step a[href$=".zip"]') }));
@@ -1573,7 +1581,7 @@ function staticServer() {
         });
         await p.goto(base + '/#/settings?tab=discord');
         await p.waitForSelector('.dc-step', { timeout: 5000 }).catch(() => {});
-        await p.waitForTimeout(500);
+        await until(p, () => document.querySelectorAll('.dc-step-title')[1]?.textContent);
         const win = await p.evaluate(() => ({ title: document.querySelectorAll('.dc-step-title')[1]?.textContent || '',
             install: document.querySelectorAll('.dc-step')[1]?.querySelector('code')?.textContent || '',
             remove: [...document.querySelectorAll('.dc-remove')].at(-1)?.querySelector('code')?.textContent || '',
@@ -1616,7 +1624,8 @@ function staticServer() {
         const beforeQ = calls.length;
         await p.click('.pl-recap-menu [data-quality="4000000"]').catch(() => {});
         await p.waitForFunction(() => { const v = document.querySelector('.pl-recap-video'); return v && !v.paused && v.currentTime > 1; }, null, { timeout: 8000 }).catch(() => {});
-        await p.waitForTimeout(800);
+        await untilTrue(() => calls.slice(beforeQ).some(c => c.type === 'PlaybackInfo'));
+        await p.waitForTimeout(800); // the recap stream reloads under the new quality: no state of its own to watch
         const recapQuality = { asked: calls.slice(beforeQ).filter(c => c.type === 'PlaybackInfo').map(c => `${c.item}:${c.bitrate}`).sort().join(),
             kept: await p.evaluate(() => localStorage.getItem('aniroll_player_quality')) };
         await p.evaluate(() => localStorage.removeItem('aniroll_player_quality'));
@@ -1787,7 +1796,7 @@ function staticServer() {
         await p.waitForFunction(() => { const v = document.getElementById('player-video'); return v && v.readyState >= 2 && v.duration > 15; }, null, { timeout: 10000 }).catch(() => {});
         // (episode 3 asks where to go on first)
         await p.click('[data-resume="continue"]', { timeout: 3000 }).catch(() => {});
-        await p.waitForTimeout(300);
+        await until(p, () => !document.querySelector('.pl-resume'));
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.pause(); v.currentTime = 2; });
         const box = await p.$eval('#player-video', v => { const r = v.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
         // Taps dispatched in the page, back to back: under load, taps sent one by one from here can arrive
@@ -1802,7 +1811,7 @@ function staticServer() {
                     v.dispatchEvent(new MouseEvent('click', pos));
                 }
             }, { at, n });
-            await p.waitForTimeout(500);
+            await p.waitForTimeout(500); // a double tap is told from a single one by the player's own tap timer
         };
         const doubleTap = (at) => taps(at, 2);
         const state = () => p.evaluate(() => ({ t: Math.round(document.getElementById('player-video').currentTime), paused: document.getElementById('player-video').paused,
@@ -1812,7 +1821,7 @@ function staticServer() {
         await doubleTap(0.15);
         const back = await state();
         await p.evaluate(() => { document.getElementById('player-video').currentTime = 15; });
-        await p.waitForTimeout(400);
+        await p.waitForTimeout(400); // the taps add up inside the player's own window: a gap is what the test needs
         await taps(0.15, 3);
         const more = await state();
         check('player: double tap with a finger, right +10 s, left −10 s, a third tap 10 s more, without pausing or playing',
@@ -1841,7 +1850,7 @@ function staticServer() {
         await p.keyboard.press('ArrowRight');
         const kept = await p.evaluate(t => Math.abs(document.getElementById('player-video').currentTime - t) < 5, shown.time);
         await p.evaluate(() => document.querySelector('.ep-row.is-current')?.click());
-        await p.waitForTimeout(300);
+        await p.waitForTimeout(300); // clicking the current episode must do nothing: a negative result needs the time to pass
         const same = await p.evaluate(() => ({ open: !!document.querySelector('.ep-dialog'), hash: location.hash }));
         await p.evaluate(() => document.getElementById('player-episodes')?.click());
         await p.waitForSelector('.ep-row[href$="/4"]', { timeout: 5000 }).catch(() => {});
@@ -1867,7 +1876,7 @@ function staticServer() {
         await p.waitForFunction(() => !document.getElementById('player'), null, { timeout: 5000 }).catch(() => {});
         await p.keyboard.press('Escape');
         await p.keyboard.press(' ');
-        await p.waitForTimeout(300);
+        await p.waitForTimeout(300); // nothing may play after leaving: a negative result needs the time to pass
         const left = await p.evaluate(() => ({ playerOpen: document.body.classList.contains('player-open'), plays: window.__plays }));
         check('player: leaving during the resume question closes the player (no player look, no sound from it)',
             asked && !left.playerOpen && left.plays === 0 && !pageErrors.length, { asked, left, pageErrors });
@@ -1897,7 +1906,7 @@ function staticServer() {
         // A DOM click: the resume question keeps the controls coming and going, which a real click waits out
         await p.evaluate(() => document.getElementById('player-party')?.click());
         await p.waitForFunction(() => localStorage.getItem('aniroll_watchparty'), null, { timeout: 5000 }).catch(() => {});
-        await p.waitForTimeout(300);
+        await until(p, async () => !!(await navigator.clipboard.readText().catch(() => '')));
         const res = await p.evaluate(async () => ({ stored: JSON.parse(localStorage.getItem('aniroll_watchparty') || 'null'),
             clip: await navigator.clipboard.readText().catch(() => ''), hash: location.hash }));
         check('player: Watch Party button starts a party for this show, link in the clipboard, playback stays',
@@ -2023,9 +2032,9 @@ function staticServer() {
         await p.goto(base + '/#/settings?tab=jellyfin');
         const shown = await p.waitForSelector('#jf-maint:not([hidden])', { timeout: 10000 }).then(() => true, () => false);
         await p.click('#jf-maint [data-refresh="missing"]').catch(() => {});
-        await p.waitForTimeout(800);
+        await idle(p, 1500);
         await p.click('#jf-maint [data-refresh="scan"]').catch(() => {});
-        await p.waitForTimeout(800);
+        await idle(p, 1500);
         const libs = calls.filter(c => c.type === 'refresh').map(c => `${c.item}:${c.query.ReplaceAllMetadata}`);
         check('settings, Jellyfin admin: Find missing metadata refreshes every library, Scan for new files scans',
             shown && libs.join() === 'lib-anime:false,lib-movies:false' && calls.some(c => c.type === 'scan') && !pageErrors.length, { shown, libs, pageErrors });
@@ -2035,11 +2044,11 @@ function staticServer() {
         const { p, pageErrors, calls } = await playerPage(true, true, { halfRead: 12 });
         await p.goto(base + '/#/play/101/12');
         await p.waitForSelector('#player-status.error', { timeout: 10000 }).catch(() => {});
-        await p.waitForTimeout(800);
+        await idle(p, 1500);
         const friend = await p.evaluate(() => ({ text: document.getElementById('player-status')?.textContent.trim(),
             button: !!document.querySelector('[data-jf-refresh]:not([hidden])') }));
         await p.click('#player-episodes').catch(() => {});
-        await p.waitForTimeout(800);
+        await until(p, () => !!document.querySelector('.ep-refresh:not([hidden])'), null, 2000);
         const epBtn = await p.evaluate(() => !!document.querySelector('.ep-refresh:not([hidden])'));
         await p.goto(base + '/#/settings?tab=jellyfin');
         await p.waitForSelector('#jf-settings-dot.jf-dot-on', { timeout: 10000 }).catch(() => {});
@@ -2167,11 +2176,11 @@ function staticServer() {
                 chip: document.querySelector('.ep-seasons [data-season]')?.dataset.season || null };
         });
         await p.click('.ep-seasons [data-season]').catch(() => {});
-        await p.waitForTimeout(1500);
+        await until(p, h => { const f = document.querySelector('.ep-row')?.getAttribute('href'); return (f && f.split('/')[2] !== h.split('/')[2]) || /None of its episodes/.test(document.querySelector('.ep-list')?.textContent || ''); }, eps.next || '', 3000);
         const switched = await p.evaluate(() => ({ first: document.querySelector('.ep-row')?.getAttribute('href') || null,
             empty: /None of its episodes/.test(document.querySelector('.ep-list')?.textContent || '') }));
         await p.keyboard.press('Escape');
-        await p.waitForTimeout(300);
+        await until(p, () => !document.querySelector('.ep-dialog'), null, 2000);
         const epsClosed = await p.evaluate(() => !document.querySelector('.ep-dialog'));
         check('player: Episodes lists every episode, marks the next, watched and started; seasons switch; Escape closes',
             eps.rows === 11 && /^#\/play\/\d+\/2$/.test(eps.next || '') && eps.watched && eps.started && /\/Items\/ep1\/Images\/Primary/.test(eps.thumb)
@@ -2180,7 +2189,7 @@ function staticServer() {
         const playHash = button?.href || '#/play/101/2';
         await p.click('.detail-play').catch(() => p.evaluate(h => { location.hash = h; }, playHash));
         await p.waitForFunction(() => { const v = document.getElementById('player-video'); return v && v.readyState >= 2; }, null, { timeout: 10000 }).catch(() => {});
-        await p.waitForTimeout(1500);
+        await until(p, () => document.getElementById('player-method')?.textContent && [...document.querySelectorAll('.pl-subs-text > div')].filter(d => d.textContent).length >= 2);
         const playing = await p.evaluate(() => {
             const v = document.getElementById('player-video');
             return { src: v?.currentSrc || '', ready: v?.readyState, tracks: v ? [...v.textTracks].map(t => `${t.label}:${t.mode}`) : [],
@@ -2207,29 +2216,29 @@ function staticServer() {
         // Stays on episode 2 at its end: Up next is cancelled each time it comes up
         const stay = () => p.evaluate(() => document.querySelector('[data-act="cancelNext"]')?.click());
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 18.5; v.play(); });
-        await p.waitForTimeout(400);
+        await until(p, () => !!document.querySelector('[data-act="cancelNext"]'));
         await stay();
-        await p.waitForTimeout(2100);
+        await p.waitForTimeout(2100); // the clip runs out and the card must not move on: real playing time, nothing to wait for
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 2; });
-        await p.waitForTimeout(500);
+        await until(p, () => { const v = document.getElementById('player-video'); return !v.seeking && v.currentTime >= 1.9; });
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 19; });
-        await p.waitForTimeout(400);
+        await until(p, () => !!document.querySelector('[data-act="cancelNext"]'));
         await stay();
-        await p.waitForTimeout(1100);
+        await p.waitForTimeout(1100); // lets the app write twice if it would: a negative result needs the time to pass
         const written = saves.slice(savesBefore);
         check('player: AniList gets episode 2 exactly once, past 90%', written.length === 1 && written[0].progress === 2, written);
 
         // Skip intro from Jellyfin's media segments: shown inside the intro, jumps to its end
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 3; return v.play(); }).catch(() => {});
-        await p.waitForTimeout(700);
+        await until(p, () => !document.querySelector('.pl-skip-segment').hidden);
         const skip = await p.evaluate(() => { const b = document.querySelector('.pl-skip-segment'); return { shown: b && !b.hidden, text: b?.textContent }; });
         // After 8 s of the intro it goes, controls or not; seeking back to where it came up brings it again
         await p.evaluate(() => { document.getElementById('player-video').currentTime = 11.5; });
-        await p.waitForTimeout(500);
+        await until(p, () => document.querySelector('.pl-skip-segment').hidden);
         const faded = await p.evaluate(() => ({ gone: document.querySelector('.pl-skip-segment').hidden,
             nextBtn: !document.querySelector('[data-act="nextEp"]').hidden }));
         await p.evaluate(() => { document.getElementById('player-video').currentTime = 2.5; });
-        await p.waitForTimeout(500);
+        await until(p, () => !document.querySelector('.pl-skip-segment').hidden);
         faded.back = await p.evaluate(() => !document.querySelector('.pl-skip-segment').hidden);
         check('player: Skip intro goes by itself after 8 s and comes back when seeking back; a Next episode button',
             faded.gone && faded.back && faded.nextBtn, faded);
@@ -2252,16 +2261,16 @@ function staticServer() {
         });
         check('player: text subtitles move out from under Skip intro', dodged.apart && !!dodged.translate, dodged);
         await p.click('.pl-skip-segment').catch(() => {});
-        await p.waitForTimeout(400);
+        await until(p, () => document.getElementById('player-video').currentTime >= 13.9);
         const skipped = await p.evaluate(() => ({ t: document.getElementById('player-video').currentTime, hidden: document.querySelector('.pl-skip-segment').hidden }));
         check('player: Skip intro from the media segments, jumps past it', skip.shown && skip.text === 'Skip intro' && skipped.t >= 13.9 && skipped.hidden, { skip, skipped });
 
         // Own M3 controls: no native ones, Space pauses, the wave follows, ← jumps back 10 s, C switches subtitles off
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 12; return v.play(); }).catch(() => {});
-        await p.waitForTimeout(400);
+        await until(p, () => { const v = document.getElementById('player-video'); return !v.paused && v.currentTime >= 12; });
         await p.mouse.move(640, 400);
         await p.keyboard.press('Space');
-        await p.waitForTimeout(300);
+        await until(p, () => document.getElementById('player-video').paused && document.getElementById('player').classList.contains('is-paused'));
         const ui = await p.evaluate(() => {
             const v = document.getElementById('player-video');
             return { native: v.controls, paused: v.paused, cls: document.getElementById('player').classList.contains('is-paused'),
@@ -2270,7 +2279,7 @@ function staticServer() {
         });
         await p.keyboard.press('ArrowLeft');
         await p.keyboard.press('c');
-        await p.waitForTimeout(300);
+        await until(p, () => { const v = document.getElementById('player-video'); return v.currentTime < 4 && [...v.textTracks].every(t => t.mode === 'disabled'); });
         const after = await p.evaluate(() => ({ t: document.getElementById('player-video').currentTime, subs: [...document.getElementById('player-video').textTracks].map(t => t.mode).join() }));
         check('player: own controls — Space pauses, the wave follows, ← back 10 s, C toggles subtitles',
             !ui.native && ui.paused && ui.cls && ui.label === 'Play' && ui.now >= 11 && parseFloat(ui.pos) > 50 && after.t < 4 && after.subs === 'disabled', { ui, after });
@@ -2279,7 +2288,7 @@ function staticServer() {
         check('player: subtitles switched off are remembered for the show', offKept?.off === true, offKept);
 
         await p.evaluate(() => { location.hash = '#/anime/101/full'; });
-        await p.waitForTimeout(1200);
+        await untilTrue(() => calls.some(c => c.type === 'Playing/Stopped')); await until(p, () => !document.body.classList.contains('player-open'));
         const stopped = calls.find(c => c.type === 'Playing/Stopped');
         check('player: leaving reports where it stopped and frees the page', stopped?.body?.ItemId === 'ep2' && stopped.body.PositionTicks > 0
             && !(await p.evaluate(() => document.body.classList.contains('player-open'))), stopped);
@@ -2291,7 +2300,7 @@ function staticServer() {
             label: document.querySelector('[data-resume="continue"]')?.textContent.trim(), paused: document.getElementById('player-video')?.paused,
             focused: document.activeElement?.dataset.resume }));
         await p.click('[data-resume="restart"]').catch(() => {});
-        await p.waitForTimeout(1200);
+        await until(p, () => !document.querySelector('.pl-resume') && !document.getElementById('player-video').paused);
         const restarted = await p.evaluate(() => ({ gone: !document.querySelector('.pl-resume'), t: document.getElementById('player-video').currentTime,
             playing: !document.getElementById('player-video').paused }));
         check('player: a started episode asks Continue at 0:10 or Start over; Start over plays from the beginning',
@@ -2334,7 +2343,7 @@ function staticServer() {
             await idle(p, 2500);
         }
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 5; });
-        await p.waitForTimeout(400);
+        await until(p, () => { const v = document.getElementById('player-video'); return !v.seeking && v.currentTime >= 4.9; });
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 18.6; v.play(); });
         await p.waitForFunction(() => !document.querySelector('.pl-next').hidden, null, { timeout: 5000 }).catch(() => {});
         // Paused, so the clip cannot reach its end and move on by itself before the click lands
@@ -2372,6 +2381,58 @@ function staticServer() {
         const assDodge = await p.evaluate(() => ({ skip: !document.querySelector('.pl-skip-segment').hidden,
             translate: [...document.querySelectorAll('.pl-subs-canvas')].find(c => !c.hidden)?.style.translate || '' }));
         check('player: styled subtitles move left out from under Skip intro', assDodge.skip && /^-\d+px( 0px)?$/.test(assDodge.translate), assDodge);
+        // The mock's script has a line up top (late in the clip, so the other checks on this episode keep the canvas
+        // as it was) and one at the bottom: one canvas cannot move two ways, so while the controls show libass gets
+        // wider margins instead (spreadMargins) and the canvas stays (data-lift=""). The lowest drawn row tells: it
+        // rises while the margins are open and comes back when the controls hide. The clip loops inside those
+        // seconds, as libass draws only while frames come
+        await p.evaluate(() => {
+            const v = document.getElementById('player-video');
+            v.currentTime = 16.6;
+            window.__spreadLoop = setInterval(() => { if (v.currentTime > 17.8) v.currentTime = 16.6; }, 100);
+            return v.play();
+        });
+        await p.mouse.move(640, 320);
+        await until(p, () => [...document.querySelectorAll('.pl-subs-canvas')].find(c => !c.hidden)?.dataset.lift === '', null, 5000);
+        await p.evaluate(() => {
+            window.__lowest = () => {
+                const c = [...document.querySelectorAll('.pl-subs-canvas')].find(x => !x.hidden);
+                if (!c || !c.width) return -1;
+                const k = document.createElement('canvas');
+                k.width = c.width; k.height = c.height;
+                const g = k.getContext('2d');
+                g.drawImage(c, 0, 0);
+                const px = g.getImageData(0, 0, c.width, c.height).data;
+                for (let y = c.height - 1; y >= 0; y--) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3] > 40) return y;
+                return -1;
+            };
+        });
+        // The lowest row once it has stopped moving (the margins glide over the canvas's transition time)
+        const settled = () => p.evaluate(async () => {
+            let last = -2;
+            for (let i = 0; i < 30; i++) {
+                const r = window.__lowest();
+                if (r > 0 && r === last) return r;
+                last = r;
+                await new Promise(res => setTimeout(res, 200));
+            }
+            return last;
+        });
+        const spreadState = await p.evaluate(() => ({ lift: [...document.querySelectorAll('.pl-subs-canvas')].find(c => !c.hidden)?.dataset.lift,
+            idle: document.getElementById('player').classList.contains('is-idle') }));
+        const spreadOpen = await settled();
+        // The controls hide (their own timer, set by hand here): the margins close again
+        await p.evaluate(() => document.getElementById('player').classList.add('is-idle'));
+        await until(p, o => window.__lowest() > o + 10, spreadOpen, 4000);
+        const spreadClosed = await settled();
+        await p.evaluate(() => document.getElementById('player').classList.remove('is-idle'));
+        await p.mouse.move(600, 320);
+        await until(p, c => window.__lowest() < c - 10, spreadClosed, 4000);
+        const spreadBack = await settled();
+        await p.evaluate(() => { clearInterval(window.__spreadLoop); document.getElementById('player-video').pause(); });
+        check('player: styled subtitles with lines at both ends open libass margins while the controls show, and close them when they hide',
+            spreadState.lift === '' && !spreadState.idle && spreadOpen > 0 && spreadClosed > spreadOpen + 20 && spreadBack < spreadClosed - 20,
+            { spreadState, spreadOpen, spreadClosed, spreadBack });
         check('player: styled ASS through JASSUB with the embedded font, text tracks stay off',
             ass.canvas && ass.shown && ass.w > 0 && ass.textTracks === 'disabled' && calls.some(c => c.type === 'ass') && calls.some(c => c.type === 'font' && /Token=/.test(c.auth))
             && menuItems.join('|') === 'Off|English|English (Signs & Songs)', { ...ass, menuItems });
@@ -2399,7 +2460,7 @@ function staticServer() {
         await p.evaluate(h => { location.hash = h; }, playHash.replace(/\/2$/, '/4'));
         // libpgs draws in a worker (its requests are not the page's): wait for the picture itself
         await p.waitForFunction(() => [...document.querySelectorAll('.pl-subs-canvas')].some(c => !c.hidden && c.width > 300), null, { timeout: 8000 }).catch(() => {});
-        await p.waitForTimeout(400);
+        await until(p, () => { const c = [...document.querySelectorAll('.pl-subs-canvas')].find(x => !x.hidden); if (!c) return false; const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const g = k.getContext('2d'); g.drawImage(c, 0, 0); return g.getImageData(Math.round(960 * c.width / 1920), Math.round(990 * c.height / 1080), 1, 1).data[3] > 200; }, null, 4000);
         const pgs = await p.evaluate(() => {
             const v = document.getElementById('player-video');
             const c = [...document.querySelectorAll('.pl-subs-canvas')].find(x => !x.hidden);
@@ -2417,7 +2478,7 @@ function staticServer() {
         });
         await p.mouse.move(640, 500);
         await p.click('[data-act="subs"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('.pl-menu-item:not(.pl-menu-back)', { timeout: 3000 }).catch(() => {});
         const pgsMenu = await p.$$eval('.pl-menu-item:not(.pl-menu-back)', els => els.map(e => e.textContent.trim()));
         await p.keyboard.press('Escape');
         check('player: Blu-ray subtitles (PGS) drawn by libpgs where the disc places them, the loading note gone',
@@ -2426,14 +2487,14 @@ function staticServer() {
 
         // Subtitles chosen in one episode stay for the next of the show: plain English on episode 4 (whose
         // default is Blu-ray), then episode 3 starts with plain English instead of its ASS default
-        await p.waitForTimeout(300);
+        await p.waitForTimeout(300); // the menu that Escape closed glides out; clicking before it is gone would toggle it
         await p.mouse.move(640, 500);
         await p.click('[data-act="subs"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-track="2"]', { timeout: 3000 }).catch(() => {});
         const tracksPut = p.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/me/state') && r.postDataJSON()?.key === 'tracks', { timeout: 3000 }).catch(() => null);
         await p.click('[data-track="2"]').catch(() => {});
         const sentSubs = Object.values((await tracksPut)?.postDataJSON()?.value?.s || {}).at(-1);
-        await p.waitForTimeout(500);
+        await until(p, () => Object.values(JSON.parse(localStorage.getItem('aniroll_subs_pref') || '{}'))[0]?.label === 'English');
         await p.evaluate(h => { location.hash = h; }, playHash.replace(/\/2$/, '/3'));
         await idle(p, 3000);
         const keptSubs = await p.evaluate(() => ({
@@ -2460,10 +2521,10 @@ function staticServer() {
         await p.evaluate(h => { location.hash = h; }, playHash.replace(/\/2$/, '/6'));
         await idle(p, 3000);
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 6; });
-        await p.waitForTimeout(500);
+        await until(p, () => { const v = document.getElementById('player-video'); return !v.seeking && v.currentTime >= 5.9; });
         await p.mouse.move(640, 500);
         await p.click('[data-act="subs"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-audio]', { timeout: 3000 }).catch(() => {});
         const audioMenu = await p.evaluate(() => ({
             titles: [...document.querySelectorAll('.pl-menu-title')].map(e => e.textContent),
             audio: [...document.querySelectorAll('[data-audio]')].map(e => `${e.textContent.trim()}:${e.getAttribute('aria-checked')}`),
@@ -2475,7 +2536,7 @@ function staticServer() {
         const asked = calls.filter(c => c.type === 'PlaybackInfo' && c.item === 'ep6').map(c => c.audio);
         await p.mouse.move(600, 500);
         await p.click('[data-act="subs"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-audio="5"][aria-checked="true"]', { timeout: 3000 }).catch(() => {});
         const checkedAfter = await p.evaluate(() => document.querySelector('[data-audio][aria-checked="true"]')?.dataset.audio);
         await p.keyboard.press('Escape');
         await p.evaluate(h => { location.hash = h; }, playHash.replace(/\/2$/, '/7'));
@@ -2501,10 +2562,10 @@ function staticServer() {
         // bitrate from the same spot and is kept; I shows the stats for nerds
         await p.mouse.move(640, 500);
         await p.click('[data-act="settings"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-page="quality"]', { timeout: 3000 }).catch(() => {});
         const mainRows = await p.$$eval('.pl-menu-row .pl-menu-row-label', els => els.map(e => e.textContent));
         await p.click('[data-page="quality"]').catch(() => {});
-        await p.waitForTimeout(200);
+        await p.waitForSelector('[data-quality]', { timeout: 3000 }).catch(() => {});
         const qMenu = await p.$$eval('[data-quality]', els => els.map(e => `${e.textContent.trim()}:${e.getAttribute('aria-checked')}`));
         const before7 = calls.filter(c => c.type === 'PlaybackInfo' && c.item === 'ep7').length;
         await p.click('[data-quality="4000000"]').catch(() => {});
@@ -2512,7 +2573,7 @@ function staticServer() {
         const asked7 = calls.filter(c => c.type === 'PlaybackInfo' && c.item === 'ep7').slice(before7).map(c => c.bitrate);
         const kept = await p.evaluate(() => localStorage.getItem('aniroll_player_quality'));
         await p.keyboard.press('i');
-        await p.waitForTimeout(1300);
+        await until(p, () => [...document.querySelectorAll('.pl-stats-row')].find(r => r.firstElementChild.textContent === 'Quality')?.lastElementChild.textContent === '4 Mbps', null, 3000);
         const nerd = await p.evaluate(() => ({ shown: !document.querySelector('.pl-stats').hidden,
             titles: [...document.querySelectorAll('.pl-stats-title')].map(e => e.textContent),
             quality: [...document.querySelectorAll('.pl-stats-row')].find(r => r.firstElementChild.textContent === 'Quality')?.lastElementChild.textContent }));
@@ -2534,7 +2595,7 @@ function staticServer() {
         await idle(p, 3000);
         const upAsked = calls.slice(beforeUp).filter(c => c.type === 'PlaybackInfo' && c.item === 'ep6').map(c => c.bitrate);
         await p.evaluate(() => document.getElementById('player-video').play().catch(() => {}));
-        await p.waitForTimeout(5500);
+        await p.waitForTimeout(5500); // Auto steps down only after the clip has really played for a while (the app's own clock)
         const beforeStall = calls.length;
         await p.evaluate(() => { const v = document.getElementById('player-video'); for (let i = 0; i < 3; i++) v.dispatchEvent(new Event('waiting')); });
         await idle(p, 2500);
@@ -2542,9 +2603,9 @@ function staticServer() {
         const fallback = await p.evaluate(() => JSON.parse(localStorage.getItem('aniroll_player_fallback') || '{}'));
         await p.mouse.move(640, 500);
         await p.click('[data-act="settings"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-page="quality"]', { timeout: 3000 }).catch(() => {});
         await p.click('[data-page="quality"]').catch(() => {});
-        await p.waitForTimeout(200);
+        await p.waitForSelector('[data-quality]', { timeout: 3000 }).catch(() => {});
         const autoLabel = await p.$eval('[data-quality="auto"]', e => e.textContent.trim()).catch(() => '');
         await p.click('[data-quality="auto"]').catch(() => {});
         await idle(p, 2500);
@@ -2562,22 +2623,22 @@ function staticServer() {
         const beforeTest = calls.length;
         await p.mouse.move(640, 500);
         await p.click('[data-act="settings"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-page="quality"]', { timeout: 3000 }).catch(() => {});
         await p.click('[data-page="quality"]').catch(() => {});
-        await p.waitForTimeout(200);
+        await p.waitForSelector('[data-speedtest]', { timeout: 3000 }).catch(() => {});
         await p.click('[data-speedtest]').catch(() => {});
         await p.waitForFunction(() => [...document.querySelectorAll('#toast-container .toast')].some(t => /Jellyfin to this device/.test(t.textContent)), null, { timeout: 8000 }).catch(() => {});
         const tested = { sizes: calls.slice(beforeTest).filter(c => c.type === 'bitrateTest').map(c => c.size), note: await toastWith(/Jellyfin to this device/) };
         await p.evaluate(() => document.querySelectorAll('#toast-container .toast').forEach(t => t.remove()));
         await p.click('[data-act="settings"]').catch(() => {});
-        await p.waitForTimeout(300);
+        await p.waitForSelector('[data-page="quality"]', { timeout: 3000 }).catch(() => {});
         await p.click('[data-page="quality"]').catch(() => {});
-        await p.waitForTimeout(200);
+        await p.waitForSelector('[data-quality="4000000"]', { timeout: 3000 }).catch(() => {});
         await p.click('[data-quality="4000000"]').catch(() => {});
         await idle(p, 2500);
         // Stutters right after the switch don't count, and that quiet time starts only once the new stream loads:
         // one at a time until the offer comes, instead of five after a guessed wait
-        await p.waitForTimeout(5000);
+        await p.waitForTimeout(5000); // the app ignores stutters for a while after a switch (its own timer), the loop below handles the rest
         await p.evaluate(async () => {
             const v = document.getElementById('player-video');
             const offered = () => [...document.querySelectorAll('#toast-container .toast')].some(t => /Stuttering\?/.test(t.textContent));
@@ -2600,15 +2661,15 @@ function staticServer() {
         await p.evaluate(h => { location.hash = h; }, playHash);
         await idle(p, 3000);
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 9; });
-        await p.waitForTimeout(400);
+        await until(p, () => { const v = document.getElementById('player-video'); return !v.seeking && v.currentTime >= 8.9; });
         await p.evaluate(() => { location.hash = '#/anime/101/full'; });
-        await p.waitForTimeout(800);
+        await untilTrue(() => calls.some(c => c.type === 'userData' && c.item === 'ep2' && c.body?.PlaybackPositionTicks > 0));
         await p.evaluate(h => { location.hash = h; }, playHash);
         await idle(p, 3000);
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 18.3; return v.play(); }).catch(() => {});
-        await p.waitForTimeout(1200);
+        await until(p, () => document.getElementById('player-video').currentTime > 18.5);
         await p.evaluate(() => { location.hash = '#/anime/101/full'; });
-        await p.waitForTimeout(800);
+        await untilTrue(() => calls.some(c => c.type === 'userData' && c.item === 'ep2' && c.body?.Played === true));
         await p.evaluate(() => localStorage.setItem('aniroll_jf_kind', 'user'));
         const userData = calls.slice(before).filter(c => c.type === 'userData' && c.item === 'ep2');
         const resumeAt = userData.find(c => c.body?.PlaybackPositionTicks > 0 && !c.body.Played);
@@ -2621,7 +2682,7 @@ function staticServer() {
         await p.evaluate(h => { location.hash = h; }, playHash.replace(/\/2$/, '/12'));
         await idle(p, 3000);
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 19; return v.play(); }).catch(() => {});
-        await p.waitForTimeout(2500);
+        await until(p, () => { const b = document.querySelector('.pl-end'); return !!b && !b.hidden; }, null, 8000);
         const endCard = await p.evaluate(() => { const b = document.querySelector('.pl-end');
             return { shown: !!b && !b.hidden, kicker: b?.querySelector('.pl-next-kicker')?.textContent, title: b?.querySelector('.pl-end-title')?.textContent,
                 back: !!b?.querySelector('a[href^="#/anime/"]') }; });
@@ -2644,7 +2705,7 @@ function staticServer() {
         const { p, pageErrors, saves, calls } = await playerPage(true);
         await p.goto(base + '/#/play/101/10');
         await p.waitForFunction(() => { const v = document.getElementById('player-video'); return v && v.readyState >= 2; }, null, { timeout: 10000 }).catch(() => {});
-        await p.waitForTimeout(1200);
+        await until(p, () => document.querySelector('.pl-seek-seg') && document.querySelector('.pl-next-title')?.textContent);
         const dbl = await p.evaluate(() => ({
             label: document.getElementById('player-episode')?.textContent || '',
             title: document.title,
@@ -2662,13 +2723,13 @@ function staticServer() {
         const seek = await p.$('.pl-seek');
         const box = await seek.boundingBox();
         await p.mouse.move(box.x + box.width * (5 / 20), box.y + box.height / 2);
-        await p.waitForTimeout(200);
+        await until(p, () => document.querySelector('.pl-seek-hover-seg')?.textContent === 'Intro', null, 3000);
         const hover = await p.evaluate(() => ({ seg: document.querySelector('.pl-seek-hover-seg')?.textContent, hidden: document.querySelector('.pl-seek-hover-seg')?.hidden,
             time: document.querySelector('.pl-seek-hover-time')?.textContent }));
         check('player: hovering the intro says so next to the time', hover.seg === 'Intro' && !hover.hidden && /^0:0[45]$/.test(hover.time || ''), hover);
         // Chapters from the file: a mark where one starts (none at 0), its name in the label
         await p.mouse.move(box.x + box.width * (17 / 20), box.y + box.height / 2);
-        await p.waitForTimeout(200);
+        await until(p, () => document.querySelector('.pl-seek-hover-seg')?.textContent === 'Part B', null, 3000);
         const chap = await p.evaluate(() => ({ marks: document.querySelectorAll('.pl-seek-chapter').length,
             left: document.querySelector('.pl-seek-chapter')?.style.left, label: document.querySelector('.pl-seek-hover-seg')?.textContent }));
         check('player: chapters from the file as marks on the wave, the name when hovering', chap.marks === 1 && /^7[45]/.test(chap.left || '') && chap.label === 'Part B', chap);
@@ -2679,11 +2740,11 @@ function staticServer() {
         // Keys: volume shows its number, ] speeds up, 5 jumps to half
         await p.mouse.move(640, 300);
         await p.keyboard.press('ArrowDown');
-        await p.waitForTimeout(150);
+        await until(p, () => !document.querySelector('.pl-osd')?.hidden, null, 3000);
         const osd = await p.evaluate(() => ({ text: document.querySelector('.pl-osd')?.textContent, shown: !document.querySelector('.pl-osd')?.hidden }));
         await p.keyboard.press(']');
         await p.keyboard.press('5');
-        await p.waitForTimeout(200);
+        await until(p, () => { const v = document.getElementById('player-video'); return v.playbackRate === 1.25 && v.currentTime >= v.duration / 2 - 1.5; }, null, 3000);
         const keys = await p.evaluate(() => { const v = document.getElementById('player-video'); return { rate: v.playbackRate, t: v.currentTime, d: v.duration }; });
         check('player: keys answer on screen — volume, ] for speed, 5 for half way', osd.shown && /^Volume \d+ %$/.test(osd.text || '') && keys.rate === 1.25 && Math.abs(keys.t - keys.d / 2) < 1.5, { osd, keys });
         await p.keyboard.press('[');
@@ -2691,7 +2752,7 @@ function staticServer() {
         // Past 90 %: AniList gets 11, the file's last episode, not 10
         const before = saves.length;
         await p.evaluate(() => { const v = document.getElementById('player-video'); v.currentTime = 18.8; return v.play(); }).catch(() => {});
-        await p.waitForTimeout(900);
+        await untilTrue(() => saves.length > before);
         const written = saves.slice(before);
         check('player: a double episode saves its last episode to AniList', written.length === 1 && written[0].progress === 11, written);
 
@@ -2721,14 +2782,33 @@ function staticServer() {
         });
         const playedBefore = calls.filter(c => c.type === 'played').length;
         await p.evaluate((v) => import(window.__module('api.js')).then(api => api.saveMediaListEntry({ id: 5, progress: 3 }, 'e2e-token')));
-        await p.waitForTimeout(1500);
+        await untilTrue(() => calls.filter(c => c.type === 'played').length >= playedBefore + 2);
         const scoreOnly = calls.filter(c => c.type === 'played').length;
         await p.evaluate((v) => import(window.__module('api.js')).then(api => api.saveMediaListEntry({ id: 5, scoreRaw: 80 }, 'e2e-token')));
-        await p.waitForTimeout(1200);
+        await p.waitForTimeout(1200); // a score change must touch nothing: a negative result needs the time to pass
         const marked = calls.filter(c => c.type === 'played').map(c => c.item);
         check('jellyfin: progress 3 marks episodes 2 and 3 of the right season played, a score change touches nothing',
             marked.slice(playedBefore).join() === 'ep2,ep3' && calls.filter(c => c.type === 'played').length === scoreOnly, { marked });
         check('player v134: no errors', !pageErrors.length, pageErrors);
+        await p.close();
+    }
+
+    // Leaving before the first picture: the conversion Jellyfin started must still be ended
+    {
+        const { p } = await playerPage(true);
+        const ended = [];
+        const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+        // Registered after the mock, so these answer first: the playlist never arrives, the end of the conversion is noted
+        await p.route(/\/videos\/ep5\/master\.m3u8/, () => { /* stays pending */ });
+        await p.route(/\/Videos\/ActiveEncodings/, route => {
+            if (route.request().method() === 'DELETE') ended.push(new URL(route.request().url()).searchParams.get('playSessionId'));
+            return route.fulfill({ status: 204, headers: CORS });
+        });
+        await p.goto(base + '/#/play/101/5');
+        await p.waitForTimeout(1500); // the session has to be started for leaving to end it: not visible from the page
+        await p.goto(base + '/#/');
+        await untilTrue(() => ended.includes('ps-ep5'), 3000);
+        check('player: leaving while the stream is still loading ends the conversion', ended.includes('ps-ep5'), { ended });
         await p.close();
     }
     }];
@@ -2906,8 +2986,8 @@ function staticServer() {
     });
     check('landing: headline words, a roll ready in the hero with a cover showing, tour switches clips (the player included)',
         landing.words === 6 && landing.machine.window && landing.machine.ready && landing.items === 4 && landing.active === 'calendar' && landing.selected === 'true', landing);
-    check('landing: nav frosted once scrolled; Watch Party as an invite, two plain lines for the rest, no old cards',
-        landing.navScrolled && landing.invite === 'Mika is hosting a Watch Party' && landing.also === 2 && landing.oldCards === 0, landing);
+    check('landing: nav frosted once scrolled; Watch Party as an invite, a compact row for the rest, no old cards',
+        landing.navScrolled && landing.invite === 'Mika is hosting a Watch Party' && landing.also === 4 && landing.oldCards === 0, landing);
     // The roll stops exactly on the winner: every cover is the window's size, none of the next one shows
     const tryRoll = await fresh.evaluate(async () => {
         const btn = document.getElementById('try-roll');
@@ -2923,7 +3003,7 @@ function staticServer() {
         tryRoll.done && tryRoll.items > 3 && tryRoll.offset < 0.5 && tryRoll.sizes, tryRoll);
     // Material 3 only: shaped tiles with trending covers, the colour section with its clip, no design switch
     const m3landing = await fresh.evaluate(() => ({ design: document.documentElement.dataset.design, tiles: document.querySelectorAll('.lp-tile').length,
-        colour: document.querySelector('.lp-colour video')?.getAttribute('src'), tryDesign: !!document.querySelector('[data-try-design], .landing-designs') }));
+        colour: document.querySelectorAll('.lp-also [data-preview-seed]').length > 1, tryDesign: !!document.querySelector('[data-try-design], .landing-designs') }));
     // The colour shapes: the page in that palette for a look, nothing stored, back with "From the show"
     const palette = await fresh.evaluate(async () => {
         const primary = () => getComputedStyle(document.documentElement).getPropertyValue('--md-primary').trim();
@@ -2941,7 +3021,7 @@ function staticServer() {
     check('landing: a colour shape turns the page into its palette, keeps nothing, and goes back',
         palette.picked !== palette.before && palette.pressed === 'true' && palette.stored === null && palette.after === palette.before, palette);
     check('landing: Material 3 only, shapes behind the roll, the colours section, no design switch',
-        m3landing.design === 'm3' && m3landing.tiles === 2 && m3landing.colour === 'media/m3.mp4' && !m3landing.tryDesign, m3landing);
+        m3landing.design === 'm3' && m3landing.tiles === 2 && m3landing.colour && !m3landing.tryDesign, m3landing);
 
     // Anime DNA: example viewers drawn in the page, and an own list by name (the server's answer stands in here)
     const sampleLists = JSON.parse(fs.readFileSync(path.join(ROOT, 'media', 'dna-samples.json'), 'utf8'))[1].lists;
@@ -3289,6 +3369,163 @@ function staticServer() {
         const vipBrowser = await landing({ aniroll_vip_device: '1' });
         const anyBrowser = await landing({});
         check('passkeys: the start page offers one only where a VIP signed in before', vipBrowser && !anyBrowser, { vipBrowser, anyBrowser });
+    });
+
+    // Demo mode: a logged-out visitor tries the app read-only (js/demo.js). Pages here start without an account and
+    // seed their storage once per tab (sessionStorage), so the demo's reload and its exit are not undone by the seeding
+    groups.main.push(async () => {
+        const DEMO_MSG = 'Demo is read-only. Log in to save.';
+        const demoPage = async (storage = {}, viewport = { width: 1280, height: 900 }) => {
+            const p = await browser.newPage({ viewport });
+            const seen = { gql: [], api: [] };
+            p.on('request', req => {
+                const url = req.url();
+                const headers = req.headers();
+                if (url.startsWith('https://graphql.anilist.co')) {
+                    let query = '';
+                    try { query = req.postDataJSON()?.query || ''; } catch { /* a preflight has no body */ }
+                    seen.gql.push({ auth: headers.authorization || null, mutation: /^\s*mutation/.test(query) });
+                } else if (url.startsWith(`${base}/api/`)) seen.api.push({ url, auth: headers.authorization || null });
+            });
+            p.on('pageerror', e => errors.push(`demo: ${e.message}`));
+            await p.route('https://graphql.anilist.co/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(respond(route.request().postDataJSON())) }));
+            await p.route(`${base}/api/**`, route => route.fulfill({ contentType: 'application/json', body: '{"maintenance":false}' }));
+            await p.route(/cdn|googleapis|gstatic|aniskip/, route => route.abort());
+            await p.addInitScript(entries => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); for (const [k, v] of entries) localStorage.setItem(k, v); } },
+                Object.entries({ aniroll_seen_changes: '9999', aniroll_theme: 'dark', ...storage }));
+            return { p, seen };
+        };
+        const stored = (p, keys) => p.evaluate(ks => Object.fromEntries(ks.map(k => [k, localStorage.getItem(k)])), keys);
+        const toasts = (p) => p.evaluate(() => [...document.querySelectorAll('.toast span')].map(s => s.textContent));
+        const finishAnimations = (p) => p.evaluate(() => { document.getAnimations().forEach(a => { try { a.finish(); } catch { /* infinite */ } }); });
+
+        // (1) Entering with #/demo
+        const { p: page, seen } = await demoPage();
+        await page.goto(base + '/#/demo');
+        await page.waitForSelector('#demo-banner', { state: 'visible', timeout: 15000 }).catch(() => { /* the check reports it */ });
+        await idle(page, 3000);
+        const entered = await page.evaluate(() => ({
+            flag: localStorage.getItem('aniroll_demo'),
+            token: localStorage.getItem('aniroll_token'),
+            user: JSON.parse(localStorage.getItem('aniroll_user') || '{}'),
+            text: document.querySelector('#demo-banner .demo-banner-text')?.textContent,
+            buttons: [...document.querySelectorAll('#demo-banner button')].map(b => b.textContent.trim()),
+            name: document.getElementById('um-name')?.textContent,
+            hash: location.hash,
+        }));
+        check('demo: #/demo on a fresh visit sets the demo session and shows the banner with its text and buttons',
+            entered.flag === '1' && entered.token === 'demo' && entered.user.id === 424242 && entered.user.name === 'demo'
+            && entered.text === 'Demo – log in to save' && entered.buttons.join() === 'Log in,Exit demo' && entered.hash === '#/', entered);
+        check('demo: the header shows the user "demo"', entered.name === 'demo', entered.name);
+        check('demo: no AniList request carries an Authorization header, nothing to /api/ carries the demo token',
+            seen.gql.every(r => !r.auth) && seen.api.every(r => !/Bearer demo/i.test(r.auth || '')), { gql: seen.gql.filter(r => r.auth), api: seen.api.filter(r => r.auth) });
+
+        // (2) A change is refused: one toast, nothing moves, nothing queued, no mutation sent
+        const cw = await page.waitForSelector('.cw-inc', { state: 'attached', timeout: 8000 }).catch(() => null);
+        check('demo: Home has Continue Watching with +1', !!cw, cw ? undefined : await page.evaluate(() => ({ hash: location.hash, text: document.querySelector('#content')?.innerText.replace(/\s+/g, ' ').slice(0, 300), html: document.querySelector('#content')?.innerHTML.slice(0, 300) })));
+        if (cw) {
+            const cardText = () => page.evaluate(() => document.querySelector('.cw-inc')?.closest('.media-card')?.innerText);
+            const before = await cardText();
+            await cw.evaluate(b => b.click()); // the +1 shows on hover only
+            await page.waitForFunction(m => [...document.querySelectorAll('.toast span')].some(s => s.textContent === m), DEMO_MSG, { timeout: 5000, polling: 60 }).catch(() => { /* the check reports it */ });
+            await cw.evaluate(b => b.click()); // the +1 shows on hover only
+            const shown = (await toasts(page)).filter(t => t === DEMO_MSG).length;
+            const after = await cardText();
+            const pending = await stored(page, ['aniroll_pending_saves']);
+            check('demo: +1 on Continue Watching shows the read-only toast once, changes nothing and queues nothing',
+                shown === 1 && after === before && !JSON.parse(pending.aniroll_pending_saves || '[]').length && !seen.gql.some(r => r.mutation), { shown, before, after, pending, mutations: seen.gql.filter(r => r.mutation).length });
+        }
+        await page.evaluate(() => { location.hash = '#/list'; });
+        const inc = await page.waitForSelector('.list-card [data-action="inc"], .list-entry [data-action="inc"]', { timeout: 8000 }).catch(() => null);
+        check('demo: My List has +/- buttons', !!inc);
+        if (inc) {
+            // The toast of the first block may still be up (3 s); the same message is shown once either way
+            const rowText = () => page.evaluate(() => (document.querySelector('.list-card [data-action="inc"], .list-entry [data-action="inc"]')?.closest('[data-entry-id]'))?.innerText);
+            const before = await rowText();
+            // The first block's toast and its 2 s pause are over once no toast is left
+            await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 8000, polling: 60 }).catch(() => { /* the check reports it */ });
+            await inc.click();
+            await page.waitForFunction(m => [...document.querySelectorAll('.toast span')].some(s => s.textContent === m), DEMO_MSG, { timeout: 5000, polling: 60 }).catch(() => { /* the check reports it */ });
+            const shown = (await toasts(page)).filter(t => t === DEMO_MSG).length;
+            const after = await rowText();
+            const pending = await stored(page, ['aniroll_pending_saves']);
+            check('demo: + on My List shows the read-only toast once, changes nothing and queues nothing',
+                shown === 1 && after === before && !JSON.parse(pending.aniroll_pending_saves || '[]').length && !seen.gql.some(r => r.mutation), { shown, before, after, pending });
+        }
+
+        // (4) Settings: only the device tabs
+        await page.evaluate(() => { location.hash = '#/settings?tab=jellyfin'; });
+        await page.waitForSelector('[data-settings-tab]', { timeout: 8000 }).catch(() => { /* the check reports it */ });
+        const settingsDemo = await page.evaluate(() => ({
+            tabs: [...document.querySelectorAll('[data-settings-tab]')].map(b => b.textContent).join(','),
+            visible: [...document.querySelectorAll('.settings-panel')].filter(p => !p.hidden).map(p => p.id).join(','),
+            panels: [...document.querySelectorAll('.settings-panel')].map(p => p.id).join(','),
+        }));
+        check('demo: Settings has Appearance and Lists only (no Watch Party, Jellyfin, Discord, Account); ?tab=jellyfin falls back',
+            settingsDemo.tabs === 'Appearance,Lists' && settingsDemo.visible === 'settings-appearance', settingsDemo);
+
+        // (5) Exit demo: the session and the account's own keys go, the device's settings stay, the start page shows
+        await page.evaluate(() => { localStorage.setItem('aniroll_roll_seen', '[1]'); localStorage.setItem('aniroll_e2e_own', 'x'); });
+        await page.click('#demo-banner [data-demo-exit]');
+        await page.waitForSelector('[data-demo-start]', { timeout: 15000 }).catch(() => { /* the check reports it */ });
+        const left = await page.evaluate(() => ({
+            keys: ['aniroll_demo', 'aniroll_token', 'aniroll_user', 'aniroll_roll_seen', 'aniroll_e2e_own'].filter(k => localStorage.getItem(k) !== null),
+            theme: localStorage.getItem('aniroll_theme'),
+            landing: !!document.querySelector('[data-demo-start]') && !!document.querySelector('[data-login]'),
+            banner: !!document.getElementById('demo-banner'),
+            demoAttr: 'demo' in document.documentElement.dataset,
+        }));
+        check('demo: Exit demo removes the demo session and own keys, keeps aniroll_theme, and lands on the start page',
+            left.keys.length === 0 && left.theme === 'dark' && left.landing && !left.banner && !left.demoAttr, left);
+        await page.close();
+
+        // (3) The start page offers the demo next to the login button, and it starts the demo
+        const { p: start } = await demoPage();
+        await start.goto(base + '/#/');
+        await start.waitForSelector('[data-demo-start]', { timeout: 15000 }).catch(() => { /* the check reports it */ });
+        const offer = await start.evaluate(() => {
+            const demoBtn = document.querySelector('[data-demo-start]');
+            const login = document.querySelector('[data-login]');
+            return { text: demoBtn?.textContent.trim(), sameRow: !!demoBtn && !!login && demoBtn.parentElement === login.parentElement,
+                next: login?.nextElementSibling === demoBtn, token: localStorage.getItem('aniroll_token') };
+        });
+        check('demo: the start page shows "Try the demo" right after the login button, without a session yet',
+            offer.text === 'Try the demo' && offer.sameRow && offer.next && offer.token === null, offer);
+        await start.click('[data-demo-start]');
+        await start.waitForSelector('#demo-banner', { state: 'visible', timeout: 15000 }).catch(() => { /* the check reports it */ });
+        const viaButton = await stored(start, ['aniroll_demo', 'aniroll_token']);
+        check('demo: "Try the demo" enters the demo', viaButton.aniroll_demo === '1' && viaButton.aniroll_token === 'demo' && !!(await start.$('#demo-banner')), viaButton);
+        await start.close();
+
+        // (6) A real login does not inherit the demo: a stale flag next to a real token is cleaned at boot
+        const { p: real } = await demoPage({ aniroll_demo: '1', aniroll_token: 'abc', aniroll_roll_seen: '[1]' });
+        await real.goto(base + '/#/');
+        await until(real, name => document.getElementById('um-name')?.textContent === name, VIEWER.name, 10000);
+        await idle(real, 3000);
+        const realState = await real.evaluate(() => ({
+            flag: localStorage.getItem('aniroll_demo'), token: localStorage.getItem('aniroll_token'), seen: localStorage.getItem('aniroll_roll_seen'),
+            banner: !!document.getElementById('demo-banner'), demoAttr: 'demo' in document.documentElement.dataset,
+        }));
+        check('demo: a real token next to a leftover demo flag clears the flag and the demo keys and shows no banner',
+            realState.flag === null && realState.token === 'abc' && realState.seen === null && !realState.banner && !realState.demoAttr, realState);
+        await real.close();
+
+        // (7) On a phone the banner sits above the bar, not over it
+        const { p: phone } = await demoPage({}, { width: 390, height: 844 });
+        await phone.goto(base + '/#/demo');
+        await phone.waitForSelector('#demo-banner', { state: 'visible', timeout: 15000 }).catch(() => { /* the check reports it */ });
+        await idle(phone, 3000);
+        await finishAnimations(phone);
+        const boxes = await phone.evaluate(() => {
+            const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, right: b.right, bottom: b.bottom }; };
+            return { banner: r(document.getElementById('demo-banner')), nav: r(document.getElementById('navbar')), tabbar: r(document.getElementById('tabbar')), width: innerWidth,
+                buttons: [...document.querySelectorAll('#demo-banner button')].map(b => r(b)) };
+        });
+        const overlap = (a, b) => !!a && !!b && a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0 && a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+        check('demo: at 390 px the banner is visible, inside the screen, and does not overlap the nav bar or the tab bar',
+            !!boxes.banner && boxes.banner.h > 0 && boxes.banner.x >= 0 && boxes.banner.right <= boxes.width + 0.5 && boxes.nav?.h > 0
+            && !overlap(boxes.banner, boxes.nav) && !overlap(boxes.banner, boxes.tabbar) && boxes.buttons.every(b => b.right <= boxes.width + 0.5 && b.h > 0), boxes);
+        await phone.close();
     });
 
     // Checks kept out of the published source, when present

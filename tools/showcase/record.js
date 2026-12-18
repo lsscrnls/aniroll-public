@@ -228,6 +228,15 @@ function staticServer(apiPort) {
         await page.mouse.move(mouse.x, mouse.y);
         await clip(page, 'roll', async () => {
             await wait(500);
+            // Narrow the pick first: about 50 minutes, in an epic mood
+            for (const sel of ['[data-budget="50"]', '[data-mood="epic"]']) {
+                await page.locator(sel).first().scrollIntoViewIfNeeded();
+                await wait(500);
+                await glide(page, sel, { click: true, steps: 25 });
+                await wait(600);
+            }
+            await page.evaluate(() => scrollTo({ top: 0, behavior: 'smooth' }));
+            await wait(900);
             await glide(page, '#roll-btn', { click: true });
             await wait(5200);
             await glide(page, '#roll-result .glass-btn-primary', { steps: 40 });

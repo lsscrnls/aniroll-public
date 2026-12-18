@@ -1154,6 +1154,9 @@ let verifyStatus = 0; // the last answer's HTTP status, for the rate-limit log
 async function verifyViewer(req) {
     const token = bearerToken(req);
     if (!token) return { status: 'missing' };
+    // The browser demo mode signs in with the fake token "demo": refused here, before any cache, rate-limit
+    // count or AniList call, so a demo visitor costs nothing and leaves nothing behind
+    if (token.toLowerCase() === 'demo') return { status: 'invalid' };
     // AniList tokens are JWTs; anything else is refused here, so no odd header can make the
     // lookup itself fail and pass for "AniList unreachable"
     if (token.length > 4096 || !/^[A-Za-z0-9_.~+/=-]+$/.test(token)) return { status: 'invalid' };
@@ -1659,8 +1662,10 @@ async function targetAllowed(target) {
 // Watch parties live in api/party.js; it gets what it needs from here
 const party = require('./party')({
     dataDir: DATA_DIR, readJson, writeJson, moveForward, verifyViewer, refuseAuth,
-    json, readBody, str, tokenHash, bearerToken, clientIp,
+    json, readBody, str, tokenHash, bearerToken, clientIp, overLimit,
 });
+// The host's play, pause and seek for the guests' players (api/playsync.js)
+const playSync = require('./playsync')({ dataDir: DATA_DIR, readJson, json, readBody, verifyViewer, clientIp, overLimit });
 
 // AniList id <-> TVDB/TMDB for the player's library check (api/animemap.js)
 const animeMap = require('./animemap')({ dataDir: DATA_DIR, writeJson, readJson, json, readBody, overLimit, clientIp,
@@ -2169,6 +2174,7 @@ async function handle(req, res) {
         }
     }
 
+    if (await playSync.route(req, res, pathname)) return;
     if (await party.route(req, res, pathname)) return;
     return json(res, 404, { error: 'Not found' });
 }
@@ -2197,6 +2203,7 @@ function shutDown(signal) {
     console.log(`${signal}: shutting down`);
     server.close(() => process.exit(0));
     party.closeStreams();
+    playSync.closeWaiters();
     setTimeout(() => process.exit(0), 3000).unref();
 }
 process.on('SIGTERM', () => shutDown('SIGTERM'));

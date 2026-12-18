@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { isDemo, blocked } from '../demo.js';
 import { getState, toast, esc, titlePref, statusLabel, emptyIcon, fmtScore, fmtScoreDiff, emitWatched, emitListChange, LIST_EVENT, loginState, SKELETON, tintAttrs, renderMediaCard } from '../store.js';
 import { getToken, isLoggedIn } from '../auth.js';
 import { enhanceSelect } from '../select.js';
@@ -421,6 +422,7 @@ export async function render({ params, content }) {
         const max = totalOf(entry);
         const next = entry.progress + (btn.dataset.action === 'inc' ? 1 : -1);
         if (next < 0 || (max && next > max)) return;
+        if (isDemo()) { blocked(); return; }
 
         entry.progress = next;
         updateEntryViews(entry);

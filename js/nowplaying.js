@@ -1,3 +1,4 @@
+// @ts-check
 import { esc } from './store.js';
 
 // What Jellyfin is playing right now (from the webhook state in js/jellyfin.js):
