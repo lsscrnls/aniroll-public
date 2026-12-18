@@ -22,7 +22,7 @@ const AUTO_KEY = 'aniroll_seen_auto';
 // day counts (its id) only once one of its items shows.
 const CHANGES = [
     {
-        id: '2026-12-18.2',
+        id: '2026-12-18.3',
         title: 'Watch Parties in step, airing alerts and a sharper Roll',
         items: [
             'In a <strong>Watch Party</strong> the player now follows the host: play, pause, seeking and speed. Late joiners jump to where the host is, and a small badge shows whether you are in step. Switch it off per device with <strong>Follow host</strong>.',
@@ -31,6 +31,7 @@ const CHANGES = [
             'A stream that never starts now ends in a clear error with <strong>Try again</strong>, and when an episode is not in Jellyfin you can pick another one right away.',
             'The landing page shows only airing shows under Trending, with tidy titles, and the extras sit in one compact row.',
             { rev: 2, text: 'New: <strong>try AniRoll without an account</strong>. Press <strong>Try the demo</strong> on the start page (or open <strong>aniroll.app/#/demo</strong>) and look around a made-up list with Calendar, Roll, Match and DNA. It is read-only: nothing is saved, no account is touched, and <strong>Exit demo</strong> clears everything it stored.' },
+            { rev: 3, text: 'Shows in the <strong>demo</strong> now come with their banner, cast, studios, related shows and trailer, so a show\'s page looks like the real thing.' },
         ],
     },
     {

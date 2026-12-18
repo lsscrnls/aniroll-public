@@ -26,7 +26,7 @@
     /* ---------- What the demo has no use for ---------- */
     &[data-demo] :is(.wp-fab, .wp-pill, .wp-active, .party-pill, .compare-fab,
         .jf-now-chip, .jf-now-section, .jf-status-item, #pending-status-item,
-        [data-jf-get], .jf-get, .jf-get-btn, .player-party) { display: none !important; }
+        [data-jf-get], .jf-get, .jf-get-btn, .player-party, #start-watchparty, #detail-share) { display: none !important; }
 }
 
 :root[data-design="m3"][data-lucid][data-demo-ui] {

@@ -10,6 +10,7 @@ What changed in AniRoll, newest first: the same as "What's new" in the app. Curr
 - A stream that never starts now ends in a clear error with **Try again**, and when an episode is not in Jellyfin you can pick another one right away.
 - The landing page shows only airing shows under Trending, with tidy titles, and the extras sit in one compact row.
 - New: **try AniRoll without an account**. Press **Try the demo** on the start page (or open **aniroll.app/#/demo**) and look around a made-up list with Calendar, Roll, Match and DNA. It is read-only: nothing is saved, no account is touched, and **Exit demo** clears everything it stored.
+- Shows in the **demo** now come with their banner, cast, studios, related shows and trailer, so a show's page looks like the real thing.
 
 ## 15 December 2026 – Small fixes and touchups
 

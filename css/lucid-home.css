@@ -71,7 +71,7 @@
     }
     & .home-section .section-link:hover { transform: scale(1.07); text-decoration: none; background: var(--md-secondary-container); }
     & .home-section .section-link:active { transform: scale(.92); border-radius: var(--lc-r-xs); }
-    & .home-section .section-toggle { background: var(--md-surface-container-highest); }
+    & .home-section .section-toggle { background: var(--md-surface-container-highest); justify-content: center; }
     & .lc-count {
         display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 10px; vertical-align: middle;
         border-radius: 999px; background: var(--md-primary); color: var(--md-on-primary);

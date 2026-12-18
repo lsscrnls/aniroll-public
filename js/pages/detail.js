@@ -539,6 +539,7 @@ function setupHide(media, root = document) {
     if (!btn || btn.dataset.wired) return;
     btn.dataset.wired = '1';
     btn.addEventListener('click', () => {
+        if (isDemo()) { blocked(); return; }
         const on = !dismissedIds().has(media.id);
         setDismissed(media.id, on);
         const { text, title } = hideLabel(on);

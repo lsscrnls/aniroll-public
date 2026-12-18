@@ -3464,6 +3464,21 @@ function staticServer() {
         check('demo: Settings has Appearance and Lists only (no Watch Party, Jellyfin, Discord, Account); ?tab=jellyfin falls back',
             settingsDemo.tabs === 'Appearance,Lists' && settingsDemo.visible === 'settings-appearance', settingsDemo);
 
+        // (4b) A show's page in the demo is full: banner, cast, studios, related shows; changes on it are refused
+        await page.evaluate(() => { location.hash = '#/anime/154587/full'; });
+        await page.waitForSelector('[role="tab"]', { timeout: 10000 }).catch(() => { /* the check reports it */ });
+        const showPage = await page.evaluate(() => ({
+            tabs: [...document.querySelectorAll('[role="tab"]')].map(b => b.textContent.trim()).join(','),
+            banner: !!document.querySelector('.detail-banner-img'),
+            cast: document.querySelectorAll('.char-grid > *').length,
+            studios: document.querySelectorAll('.detail-studios > *').length,
+            recs: document.querySelectorAll('.detail-recs .media-card').length,
+        }));
+        check('demo: a show page has a banner, a cast, studios, recommendations and a trailer tab',
+            showPage.banner && showPage.cast >= 5 && showPage.studios >= 1 && showPage.recs >= 3 && /Characters/.test(showPage.tabs) && /Trailer/.test(showPage.tabs), showPage);
+        check('demo: no AniList request on the way carried an Authorization header',
+            seen.gql.every(r => !r.auth) && !seen.gql.some(r => r.mutation), { gql: seen.gql.filter(r => r.auth || r.mutation) });
+
         // (5) Exit demo: the session and the account's own keys go, the device's settings stay, the start page shows
         await page.evaluate(() => { localStorage.setItem('aniroll_roll_seen', '[1]'); localStorage.setItem('aniroll_e2e_own', 'x'); });
         await page.click('#demo-banner [data-demo-exit]');

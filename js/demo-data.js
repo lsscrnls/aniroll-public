@@ -5,6 +5,8 @@
 // runtime from the current time (see airingSlots), so the Calendar always has a week of entries.
 // Pure data and small builders; the GraphQL side lives in demo-gql.js.
 
+import { EXTRA } from './demo-extra.js';
+
 export const VIEWER_ID = 424242;
 export const VIEWER_NAME = 'demo';
 
@@ -191,6 +193,32 @@ function buildMedia(now) {
             },
         };
     });
+    // What the show pages show beyond the table above (banner, cast, tags, studios, links, numbers)
+    const register = (node) => {
+        if (!studios.has(node.name)) studios.set(node.name, { id: node.id, name: node.name, isAnimationStudio: !!node.isAnimationStudio, siteUrl: null });
+        return studios.get(node.name);
+    };
+    for (const m of media) {
+        const x = EXTRA[m.id];
+        if (!x) continue;
+        if (x.banner) m.bannerImage = x.banner;
+        if (x.description) m.description = x.description;
+        if (x.trailer) m.trailer = x.trailer;
+        if (x.tags?.length) m.tags = x.tags.map(t => ({ ...t, isGeneralSpoiler: false, isAdult: false, category: null }));
+        if (x.studios?.length) {
+            const edges = [...x.studios].sort((a, b) => (b.isMain && b.node.isAnimationStudio) - (a.isMain && a.node.isAnimationStudio))
+                .map(e => ({ isMain: e.isMain, node: register(e.node) }));
+            // Some shows have no studio flagged as the main one: the first animation studio then is
+            if (!edges.some(e => e.isMain)) edges[0] = { ...edges[0], isMain: true };
+            m.studios = { nodes: edges.map(e => e.node), edges };
+        }
+        if (x.characters?.length) {
+            const edges = x.characters.map(e => ({ role: e.role, node: { __typename: 'Character', ...e.node }, voiceActors: e.voiceActors }));
+            m.characters = { pageInfo: { total: edges.length, hasNextPage: false }, edges, nodes: edges.map(e => e.node) };
+        }
+        if (x.links?.length) m.externalLinks = x.links.map(l => ({ ...l, icon: null }));
+        if (x.stats) m.stats = x.stats;
+    }
     return { media, studios: [...studios.values()] };
 }
 
@@ -201,11 +229,23 @@ const RELATIONS = [[2167, 4181, 'SEQUEL', 'PREQUEL']];
 function addRelationsAndRecs(media, onList) {
     const byId = new Map(media.map(m => [m.id, m]));
     const sum = (m) => ({ id: m.id, title: m.title, coverImage: m.coverImage, format: m.format, type: m.type, status: m.status, meanScore: m.meanScore, mediaListEntry: m.mediaListEntry });
+    // A related show that is one of the fixtures is that very object (so it carries the list entry); any other
+    // one is the slim copy read from AniList
+    const known = (n) => byId.get(n.id) || { __typename: 'Media', ...n, mediaListEntry: null };
     for (const [a, b, ab, ba] of RELATIONS) {
-        byId.get(a)?.relations.edges.push({ id: a * 10 + 1, relationType: ab, node: byId.get(b) });
-        byId.get(b)?.relations.edges.push({ id: b * 10 + 1, relationType: ba, node: byId.get(a) });
+        if (!EXTRA[a]?.relations?.length) byId.get(a)?.relations.edges.push({ id: a * 10 + 1, relationType: ab, node: byId.get(b) });
+        if (!EXTRA[b]?.relations?.length) byId.get(b)?.relations.edges.push({ id: b * 10 + 1, relationType: ba, node: byId.get(a) });
     }
     for (const m of media) {
+        const x = EXTRA[m.id];
+        if (x?.relations?.length) m.relations = { edges: x.relations.map((e, i) => ({ id: m.id * 10 + i, relationType: e.relationType, node: known(e.node) })) };
+    }
+    for (const m of media) {
+        const real = (EXTRA[m.id]?.recommendations || []).map((r, i) => ({ id: m.id * 100000 + i, rating: r.rating, mediaRecommendation: known(r.mediaRecommendation), media: sum(m) }));
+        if (real.length >= 3) {
+            m.recommendations = { pageInfo: { total: real.length, hasNextPage: false }, nodes: real, edges: real.map(node => ({ node })) };
+            continue;
+        }
         const scored = media.filter(o => o.id !== m.id).map(o => {
             const shared = o.genres.filter(g => m.genres.includes(g)).length * 3
                 + o.tags.filter(t => m.tags.some(x => x.name === t.name)).length * 2

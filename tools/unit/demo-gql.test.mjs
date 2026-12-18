@@ -138,7 +138,7 @@ test('the taste query: the demo list builds a taste profile and Roll can match',
         score(format: POINT_100) status media { id genres tags { name rank } popularity studios(isMain: true) { nodes { name isAnimationStudio } } } } } } }`, { userId: VIEWER_ID });
     assertDefined(d);
     const entries = d.MediaListCollection.lists.flatMap(l => l.entries);
-    assert.ok(entries.every(e => e.media.tags.length > 0 && e.media.studios.nodes.length === 1));
+    assert.ok(entries.every(e => e.media.tags.length > 0 && e.media.studios.nodes.length >= 1));
     const profile = buildTasteProfile(entries);
     assert.ok(profile, 'enough list for a profile');
     const planned = entries.filter(e => e.status === 'PLANNING').map(e => tasteMatch(profile, e.media)?.match);
@@ -167,7 +167,8 @@ test('Media by id: the full detail query, with the list entry and recommendation
     assert.ok(m.recommendations.nodes.every(n => n.mediaRecommendation.id !== 5114));
     assert.ok(m.studios.edges[0].isMain && m.studios.edges[0].node.name);
     assert.ok(m.tags.length > 0 && m.stats.scoreDistribution.length === 10);
-    assert.deepEqual(m.characters.edges, []);
+    assert.ok(m.characters.edges.length >= 5 && m.characters.edges.every(e => e.node.name.full && e.role));
+    assert.ok(m.description.length > 100 && m.bannerImage && m.trailer?.site === 'youtube' && m.externalLinks.length >= 1);
     // a show we hold that airs now has a next episode
     const airing = answer(q, { id: 171018 }).Media;
     assert.ok(airing.nextAiringEpisode.airingAt > nowSec() && airing.status === 'RELEASING');
@@ -396,8 +397,8 @@ test('fixtures only point at s4.anilist.co (or data: URIs)', () => {
     const urls = [];
     (function walk(v, key = '') {
         if (typeof v === 'string') {
-            // siteUrl is a link to anilist.co that is never loaded, only a cover or avatar is
-            if (key !== 'siteUrl' && /^(https?:|data:|\/\/)/i.test(v)) urls.push(v);
+            // siteUrl and the url of an external link are hrefs the visitor may follow, never loaded: only a cover, banner or avatar is
+            if (key !== 'siteUrl' && key !== 'url' && /^(https?:|data:|\/\/)/i.test(v)) urls.push(v);
         } else if (v && typeof v === 'object' && !seen.has(v)) {
             seen.add(v);
             for (const [k, x] of Object.entries(v)) walk(x, k);
